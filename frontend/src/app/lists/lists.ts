@@ -1,23 +1,23 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from '../account/session.service';
-import { errorMessage } from '../common/errors';
+import { errorMessage, NO_CONNECTION } from '../common/errors';
 import { Toast } from '../common/toast';
 import { StatusService } from '../status/status.service';
-import { ListSummary } from './list.models';
+import { ListStore } from './list.store';
 
 @Component({
   selector: 'app-lists',
   imports: [RouterLink, Toast],
   template: `
     <h1>Lijsten</h1>
-    @if (error()) {
+    @if (store.lists() === null && error()) {
       <p class="error" role="alert">{{ error() }}</p>
-      <button type="button" (click)="load()">Opnieuw proberen</button>
+      <button type="button" (click)="store.sync()">Opnieuw proberen</button>
     }
-    @if (lists(); as lists) {
+    @if (store.lists(); as lists) {
       <ul class="rows">
         @for (list of lists; track list.id) {
           <li>
@@ -35,7 +35,11 @@ import { ListSummary } from './list.models';
           <h2>Nieuwe lijst</h2>
           <label
             >Naam
-            <input name="name" maxlength="60" required [value]="lists.length ? '' : 'Boodschappen'"
+            <input
+              name="name"
+              maxlength="60"
+              required
+              [attr.value]="lists.length ? null : 'Boodschappen'"
           /></label>
           <label
             >Soort
@@ -61,24 +65,13 @@ export class Lists {
   protected readonly session = inject(SessionService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
-  protected readonly lists = signal<ListSummary[] | null>(null);
-  protected readonly error = signal('');
+  protected readonly store = inject(ListStore);
+  private readonly status = inject(StatusService);
+  protected readonly error = computed(
+    () => this.store.syncError() || (this.status.state() === 'offline' ? NO_CONNECTION : ''),
+  );
   protected readonly createError = signal('');
   protected readonly busy = signal(false);
-
-  constructor() {
-    void this.load();
-    inject(StatusService).onReconnect(() => void this.load());
-  }
-
-  protected async load(): Promise<void> {
-    this.error.set('');
-    try {
-      this.lists.set(await firstValueFrom(this.http.get<ListSummary[]>('/api/lists')));
-    } catch (error) {
-      this.error.set(errorMessage(error));
-    }
-  }
 
   protected async create(event: Event): Promise<void> {
     event.preventDefault();

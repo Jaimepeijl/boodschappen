@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import nl.boodschappen.list.ListAccess.ListRole;
+import nl.boodschappen.list.ListEvents.ListsChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -12,14 +14,17 @@ class ListRepository {
 
 	private final JdbcClient jdbc;
 
-	ListRepository(JdbcClient jdbc) {
+	private final ApplicationEventPublisher events;
+
+	ListRepository(JdbcClient jdbc, ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
+		this.events = events;
 	}
 
 	List<Overview> visibleTo(UUID userId) {
 		return jdbc.sql("""
 				select * from (
-				  select l.id, l.name, l.type, %s as role,
+				  select l.id, l.name, l.type, l.revision, %s as role,
 				    (select count(*) from list_item i where i.list_id = l.id and i.status = 'OPEN' and i.deleted_at is null) as open_count
 				  from shopping_list l where l.deleted_at is null) visible
 				where role is not null order by lower(name), id""".formatted(ListAccess.ROLE))
@@ -37,6 +42,7 @@ class ListRepository {
 		jdbc.sql("insert into shopping_list (id, household_id, owner_id, name, type, shared_with_household) values (?, ?, ?, ?, ?, ?)")
 			.params(id, householdId, ownerId, name, type.name(), shared)
 			.update();
+		events.publishEvent(new ListsChanged());
 		return id;
 	}
 
@@ -58,10 +64,12 @@ class ListRepository {
 			.param("household", householdId)
 			.param("id", id)
 			.update();
+		events.publishEvent(new ListsChanged());
 	}
 
 	void delete(UUID id) {
 		jdbc.sql("update shopping_list set deleted_at = now() where id = ?").param(id).update();
+		events.publishEvent(new ListsChanged());
 	}
 
 	List<Guest> guests(UUID listId) {
@@ -71,13 +79,20 @@ class ListRepository {
 	}
 
 	boolean updateGuest(UUID listId, UUID userId, GuestRole role) {
-		return jdbc.sql("update list_member set role = ? where list_id = ? and user_id = ?")
+		return changed(jdbc.sql("update list_member set role = ? where list_id = ? and user_id = ?")
 			.params(role.name(), listId, userId)
-			.update() > 0;
+			.update());
 	}
 
 	boolean removeGuest(UUID listId, UUID userId) {
-		return jdbc.sql("delete from list_member where list_id = ? and user_id = ?").params(listId, userId).update() > 0;
+		return changed(jdbc.sql("delete from list_member where list_id = ? and user_id = ?").params(listId, userId).update());
+	}
+
+	private boolean changed(int rows) {
+		if (rows > 0) {
+			events.publishEvent(new ListsChanged());
+		}
+		return rows > 0;
 	}
 
 	enum ListType {
@@ -92,7 +107,7 @@ class ListRepository {
 
 	}
 
-	record Overview(UUID id, String name, ListType type, ListRole role, int openCount) {
+	record Overview(UUID id, String name, ListType type, ListRole role, long revision, int openCount) {
 	}
 
 	record Details(UUID id, String name, ListType type, long revision, boolean sharedWithHousehold) {

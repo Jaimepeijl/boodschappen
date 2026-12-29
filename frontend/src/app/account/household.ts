@@ -8,6 +8,8 @@ import { Icon } from '../common/icon';
 import { ShareLink } from '../common/share-link';
 import { Sheet } from '../common/sheet';
 import { Toast, ToastService } from '../common/toast';
+import { ChangeQueue } from '../lists/change-queue';
+import { ListStore } from '../lists/list.store';
 import { StatusService } from '../status/status.service';
 import { InstallCard } from './install';
 import { SessionService } from './session.service';
@@ -42,12 +44,16 @@ export class HouseholdPage {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
+  private readonly lists = inject(ListStore);
+  private readonly queue = inject(ChangeQueue);
   protected readonly household = signal<Household | null>(null);
   protected readonly invitations = signal<Invitation[]>([]);
   protected readonly newLink = signal<string | null>(null);
   protected readonly managed = signal<Member | null>(null);
   protected readonly resetLink = signal<string | null>(null);
   protected readonly confirming = signal(false);
+  protected readonly loggingOut = signal(false);
+  protected readonly unsent = computed(() => this.queue.pending().length);
   protected readonly error = signal('');
   protected readonly passwordError = signal('');
   protected readonly isManager = computed(
@@ -148,9 +154,13 @@ export class HouseholdPage {
     }
   }
 
-  protected logout(): Promise<void> {
+  /** Asks first when changes would be lost. */
+  protected logout(sure = false): Promise<void> {
+    this.loggingOut.set(!sure && this.unsent() > 0);
+    if (this.loggingOut()) return Promise.resolve();
     return this.attempt(async () => {
       await this.session.logout();
+      await this.lists.forget();
       await this.router.navigateByUrl('/inloggen');
     });
   }

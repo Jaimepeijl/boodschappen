@@ -85,7 +85,22 @@
         <button>Wachtwoord opslaan</button>
       </form>
     </details>
-    <button type="button" (click)="logout()">Uitloggen</button>
+    @if (loggingOut()) {
+      <p class="error" role="alert">
+        @if (unsent() === 1) {
+          Je hebt 1 wijziging die nog niet verstuurd is. Als je uitlogt, ben je die kwijt.
+        } @else {
+          Je hebt {{ unsent() }} wijzigingen die nog niet verstuurd zijn. Als je uitlogt, ben je ze
+          kwijt.
+        }
+      </p>
+      <div class="actions">
+        <button type="button" (click)="loggingOut.set(false)">Annuleren</button>
+        <button type="button" class="danger" (click)="logout(true)">Toch uitloggen</button>
+      </div>
+    } @else {
+      <button type="button" (click)="logout()">Uitloggen</button>
+    }
   </section>
 }
 @if (managed(); as member) {

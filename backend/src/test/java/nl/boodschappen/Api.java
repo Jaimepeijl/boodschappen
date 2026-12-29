@@ -66,6 +66,29 @@ public class Api {
 		return send("DELETE", path, null);
 	}
 
+	/** Opens the live connection. Close it at the end of the test. */
+	public EventStream events() {
+		try {
+			var response = HTTP.send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/events")).header("Cookie", cookieHeader()).build(),
+					HttpResponse.BodyHandlers.ofLines());
+			if (response.statusCode() != 200) {
+				throw new IllegalStateException("Status " + response.statusCode());
+			}
+			return new EventStream(response);
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private String cookieHeader() {
+		return String.join("; ", cookies.entrySet().stream().map(c -> c.getKey() + "=" + c.getValue()).toList());
+	}
+
 	public Response send(String method, String path, Object body) {
 		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
 			.header("Content-Type", "application/json")
@@ -74,8 +97,7 @@ public class Api {
 		headers.forEach(request::header);
 		synchronized (cookies) {
 			if (!cookies.isEmpty()) {
-				request.header("Cookie", String.join("; ",
-						cookies.entrySet().stream().map(c -> c.getKey() + "=" + c.getValue()).toList()));
+				request.header("Cookie", cookieHeader());
 			}
 			if (cookies.containsKey("XSRF-TOKEN")) {
 				request.header("X-XSRF-TOKEN", cookies.get("XSRF-TOKEN"));

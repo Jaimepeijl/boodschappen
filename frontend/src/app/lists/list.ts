@@ -4,13 +4,11 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../common/icon';
 import { Sheet } from '../common/sheet';
 import { Toast } from '../common/toast';
-import { StatusService } from '../status/status.service';
 import { ListStore } from './list.store';
 import { SharePanel } from './share-panel';
 
 @Component({
   selector: 'app-list',
-  host: { '(document:visibilitychange)': 'loadIfVisible()' },
   imports: [Icon, NgTemplateOutlet, RouterLink, SharePanel, Sheet, Toast],
   templateUrl: './list.html',
   styleUrl: './list.scss',
@@ -33,18 +31,9 @@ export class ListPage {
 
   constructor() {
     effect(() => {
-      this.id();
-      untracked(() => this.load());
+      const id = this.id();
+      untracked(() => void this.store.show(id));
     });
-    inject(StatusService).onReconnect(() => this.load());
-  }
-
-  private load(): void {
-    void this.store.load(this.id());
-  }
-
-  protected loadIfVisible(): void {
-    if (!document.hidden) this.load();
   }
 
   protected add(event: Event, field: HTMLInputElement): void {

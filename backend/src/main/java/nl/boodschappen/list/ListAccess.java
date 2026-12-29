@@ -4,6 +4,8 @@ import java.util.Optional;
 import java.util.UUID;
 import nl.boodschappen.account.CurrentUser;
 import nl.boodschappen.common.ApiException;
+import nl.boodschappen.list.ListEvents.ListsChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -21,8 +23,11 @@ public class ListAccess {
 
 	private final JdbcClient jdbc;
 
-	ListAccess(JdbcClient jdbc) {
+	private final ApplicationEventPublisher events;
+
+	ListAccess(JdbcClient jdbc, ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
+		this.events = events;
 	}
 
 	/** Without any access a list is "not found", so its existence stays hidden. */
@@ -32,6 +37,10 @@ public class ListAccess {
 			throw ApiException.forbidden();
 		}
 		return role;
+	}
+
+	public boolean mayView(UUID listId, UUID userId) {
+		return role(listId, userId).isPresent();
 	}
 
 	private Optional<ListRole> role(UUID listId, UUID userId) {
@@ -52,6 +61,12 @@ public class ListAccess {
 		catch (DuplicateKeyException e) {
 			throw ApiException.conflict("ALREADY_MEMBER");
 		}
+		events.publishEvent(new ListsChanged());
+	}
+
+	/** A new member sees the shared lists from now on. */
+	public void joinedHousehold() {
+		events.publishEvent(new ListsChanged());
 	}
 
 	/**
@@ -69,6 +84,7 @@ public class ListAccess {
 				  and list_id in (select id from shopping_list where household_id = ? and owner_id <> ?)""")
 			.params(userId, householdId, userId)
 			.update();
+		events.publishEvent(new ListsChanged());
 	}
 
 	/** From low to high. */

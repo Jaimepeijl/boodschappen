@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import Dexie from 'dexie';
 import { User } from './account/session.service';
 import { routes } from './app.routes';
 import { apiInterceptor } from './common/api.interceptor';
@@ -21,14 +22,27 @@ export const ANNA: User = {
 };
 export const GUEST: User = { id: 'u3', username: 'gast', displayName: 'Gast', household: null };
 
+export async function clearDatabases(): Promise<void> {
+  for (const name of await Dexie.getDatabaseNames()) await Dexie.delete(name);
+}
+
 /** Opens a page of the real app; only the server is replaced. */
 export class TestApp {
   readonly http = TestBed.inject(HttpTestingController);
 
   private constructor(readonly harness: RouterTestingHarness) {}
 
-  static async open(url: string, user: User | null | 'offline'): Promise<TestApp> {
-    localStorage.clear();
+  /** With `keep` this is the app being opened again on the same phone. */
+  static async open(
+    url: string,
+    user: User | null | 'offline',
+    { keep = false } = {},
+  ): Promise<TestApp> {
+    if (keep) TestBed.resetTestingModule();
+    else {
+      localStorage.clear();
+      await clearDatabases();
+    }
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes, withComponentInputBinding()),
@@ -38,7 +52,7 @@ export class TestApp {
     });
     const app = new TestApp(await RouterTestingHarness.create());
     void app.harness.navigateByUrl(url);
-    await app.tick();
+    await app.settle();
     for (const request of app.http.match('/api/session')) {
       if (user === 'offline') request.error(new ProgressEvent('error'));
       else request.flush({ user });
@@ -56,7 +70,7 @@ export class TestApp {
   }
 
   async settle(): Promise<void> {
-    for (let i = 0; i < 5; i++) await this.tick();
+    for (let i = 0; i < 12; i++) await this.tick();
   }
 
   private async tick(): Promise<void> {

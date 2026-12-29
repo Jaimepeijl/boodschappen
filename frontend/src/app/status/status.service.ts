@@ -11,6 +11,7 @@ export class StatusService {
   private readonly http = inject(HttpClient);
   private readonly _state = signal<'laden' | 'verbonden' | 'offline'>('laden');
   private request?: Subscription;
+  private reportedAt = -Infinity;
 
   readonly state = this._state.asReadonly();
 
@@ -34,9 +35,14 @@ export class StatusService {
     });
   }
 
-  /** Another request failed: assume there is no connection until a check succeeds. */
+  /**
+   * Another request failed: assume there is no connection until a check succeeds. When requests
+   * keep failing the timer does the checking; otherwise the app would try again without a pause.
+   */
   reportFailure(): void {
     this._state.set('offline');
+    if (Date.now() - this.reportedAt < CHECK_INTERVAL_MS) return;
+    this.reportedAt = Date.now();
     this.check();
   }
 

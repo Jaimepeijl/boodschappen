@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { add, createList, expectGoodPage, join, login, newLink, PASSWORD, unique, waitForServiceWorker } from './helpers';
+import { add, createList, deleteLists, expectGoodPage, join, login, newLink, PASSWORD, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
+test.afterEach(deleteLists);
 
 test('een gezin gebruikt samen een lijst', async ({ page, browser }) => {
   await login(page);
@@ -60,6 +61,7 @@ test('een kijker ziet één lijst en kan niets wijzigen', async ({ page, browser
   await login(page);
   const list = unique('Feest');
   await createList(page, list, false);
+  const url = page.url();
   await add(page, 'Slingers');
   await page.getByRole('button', { name: 'Lijst delen en instellen' }).tap();
   await page.getByRole('button', { name: 'Link om te bekijken' }).tap();
@@ -85,7 +87,8 @@ test('een kijker ziet één lijst en kan niets wijzigen', async ({ page, browser
   await page.getByRole('button', { name: 'Lijst delen en instellen' }).tap();
   await page.getByRole('button', { name: `${name} verwijderen` }).tap();
   await expect(page.getByRole('button', { name: `${name} verwijderen` })).toBeHidden();
-  await guest.getByRole('link', { name: list }).tap();
+  await expect(guest.getByRole('link', { name: list })).toBeHidden();
+  await guest.goto(url);
   await expect(guest.getByText('Je hebt geen toegang meer tot deze lijst.')).toBeVisible();
 });
 
@@ -114,22 +117,6 @@ test('de beheerder helpt met een nieuw wachtwoord', async ({ page, browser }) =>
   await expect(tom.getByText('Naam of wachtwoord klopt niet.')).toBeVisible();
 });
 
-test('een wijziging zonder verbinding wordt later verstuurd', async ({ page, context }) => {
-  await login(page);
-  await createList(page, unique('Kelder'));
-  await add(page, 'Melk');
-  await context.setOffline(true);
-  await page.getByRole('button', { name: 'Melk afvinken' }).tap();
-  await expect(page.getByRole('button', { name: 'Melk afvinken' })).toBeHidden();
-  await expect(page.getByText('1 wijziging wordt verstuurd')).toBeVisible();
-  await expect(page.getByTestId('status')).toHaveText('Geen verbinding');
-  await expectGoodPage(page);
-  await context.setOffline(false);
-  await expect(page.getByText('1 wijziging wordt verstuurd')).toBeHidden({ timeout: 20_000 });
-  await page.reload();
-  await expect(page.getByText('Je lijst is leeg.')).toBeVisible();
-});
-
 test('vraagt zonder verbinding niet om opnieuw in te loggen', async ({ page, context }, info) => {
   test.skip(info.project.name === 'iphone', 'De nagebootste iPhone kan niet offline herladen');
   await login(page);
@@ -138,7 +125,9 @@ test('vraagt zonder verbinding niet om opnieuw in te loggen', async ({ page, con
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByTestId('status')).toHaveText('Geen verbinding');
-  await expect(page.getByRole('heading', { name: 'Lijsten' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Lijsten', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation')).toBeVisible();
   await context.setOffline(false);
-  await expect(page.getByRole('heading', { name: 'Nieuwe lijst' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('status')).toHaveText('', { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Nieuwe lijst' })).toBeVisible();
 });

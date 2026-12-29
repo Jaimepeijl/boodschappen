@@ -12,6 +12,8 @@ import nl.boodschappen.common.Text;
 import nl.boodschappen.list.Item.Status;
 import nl.boodschappen.list.ItemRepository.StoredItem;
 import nl.boodschappen.list.ListAccess.ListRole;
+import nl.boodschappen.list.ListEvents.ItemsChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,11 +39,15 @@ class OperationService {
 
 	private final Clock clock;
 
-	OperationService(JdbcClient jdbc, ItemRepository items, ListAccess access, Clock clock) {
+	private final ApplicationEventPublisher events;
+
+	OperationService(JdbcClient jdbc, ItemRepository items, ListAccess access, Clock clock,
+			ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
 		this.items = items;
 		this.access = access;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	@Transactional
@@ -62,7 +68,7 @@ class OperationService {
 			if (!earlier.listId().equals(listId) || !earlier.userId().equals(user.id())) {
 				throw ApiException.conflict("OPERATION_ID_IN_USE");
 			}
-			return new Result(earlier.revision(), items.find(listId, earlier.itemId()).orElseThrow().item());
+			return result(earlier.revision(), listId, earlier.itemId());
 		}
 		long next = revision + 1;
 		UUID itemId = operation.type() == Type.TOEVOEGEN ? add(listId, operation, user, next) : change(listId, operation, user, next);
@@ -70,7 +76,13 @@ class OperationService {
 		jdbc.sql("insert into processed_operation (id, list_id, user_id, item_id, revision) values (?, ?, ?, ?, ?)")
 			.params(operation.id(), listId, user.id(), itemId, next)
 			.update();
-		return new Result(next, items.find(listId, itemId).orElseThrow().item());
+		events.publishEvent(new ItemsChanged(listId, next));
+		return result(next, listId, itemId);
+	}
+
+	private Result result(long revision, UUID listId, UUID itemId) {
+		StoredItem stored = items.find(listId, itemId).orElseThrow();
+		return new Result(revision, stored.item(), stored.deleted());
 	}
 
 	private UUID add(UUID listId, Operation operation, CurrentUser user, long revision) {
@@ -201,7 +213,8 @@ class OperationService {
 	record Operation(UUID id, Type type, UUID itemId, UUID roundId, String name, String quantity, String note, Instant at) {
 	}
 
-	record Result(long revision, Item item) {
+	/** After a repeated operation, someone else may have deleted the item meanwhile. */
+	record Result(long revision, Item item, boolean deleted) {
 	}
 
 	private record Processed(UUID listId, UUID userId, UUID itemId, long revision) {

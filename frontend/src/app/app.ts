@@ -1,8 +1,13 @@
-import { Component, effect, inject, untracked } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { InstallService } from './account/install';
 import { SessionService } from './account/session.service';
 import { Icon } from './common/icon';
+import { LiveService } from './common/live.service';
+import { LocalDb } from './common/local-db';
+import { UpdateService } from './common/update.service';
+import { ChangeQueue } from './lists/change-queue';
+import { ListStore } from './lists/list.store';
 import { StatusService } from './status/status.service';
 
 @Component({
@@ -15,14 +20,27 @@ export class App {
   protected readonly status = inject(StatusService);
   protected readonly session = inject(SessionService);
 
+  private readonly queue = inject(ChangeQueue);
+  private readonly db = inject(LocalDb);
+
+  /** Nothing as long as everything works. */
+  protected readonly notice = computed(() => {
+    const parts = this.status.state() === 'offline' ? ['Geen verbinding'] : [];
+    const count = this.queue.unsent();
+    if (count === 1) parts.push('1 wijziging wordt later verstuurd');
+    if (count > 1) parts.push(`${count} wijzigingen worden later verstuurd`);
+    if (count && !this.db.persistent()) parts.push('Laat de app open');
+    return count ? parts.map((part) => `${part}.`).join(' ') : parts[0];
+  });
+
   constructor() {
     this.status.check();
     inject(InstallService);
-    // Started without a connection: find out who is logged in once there is one.
-    effect(() => {
-      if (this.status.state() === 'verbonden' && this.session.user() === undefined) {
-        untracked(() => this.session.load().catch(() => undefined));
-      }
+    inject(UpdateService);
+    const lists = inject(ListStore);
+    inject(LiveService).start({
+      list: (id, revision) => lists.changed(id, revision),
+      lists: () => void lists.sync(),
     });
   }
 }

@@ -6,6 +6,7 @@ export interface ListSummary {
   name: string;
   type: ListType;
   role: ListRole;
+  revision: number;
   openCount: number;
 }
 
@@ -40,6 +41,16 @@ export interface Operation extends ItemFields {
   at: string;
 }
 
+/** A change the server has not confirmed yet. */
+export interface Pending {
+  /** Changes are sent from low to high. */
+  order: number;
+  listId: string;
+  operation: Operation;
+  /** Only for undoing a deletion: what to show until the server answers. */
+  item?: Item;
+}
+
 export const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** Shows a change before the server has confirmed it. The server's answer replaces this result. */
@@ -60,7 +71,8 @@ export function applyOperation(items: Item[], operation: Operation, deleted?: It
       };
       const existing = items.find((item) => nameKey(item.name) === nameKey(added.name));
       if (!existing) return [...items, added];
-      if (existing.status === 'OPEN') return items;
+      // The server may have applied this change already, and even later ones.
+      if (existing.status === 'OPEN' || existing.roundId === added.roundId) return items;
       return items.map((item) =>
         item === existing
           ? { ...added, id: existing.id, name: existing.name, note: existing.note }

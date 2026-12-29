@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import nl.boodschappen.Api;
+import nl.boodschappen.ApiTest;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /** Every address of a list, for every kind of user. */
-class ListPermissionTest extends ListApiTest {
+class ListPermissionTest extends ApiTest {
 
 	private static final List<String> USERS = List.of("eigenaar", "gezinslid", "bewerker", "kijker", "vreemde", "buur", "anoniem");
 

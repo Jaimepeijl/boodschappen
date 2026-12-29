@@ -4,9 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
 import nl.boodschappen.Api;
+import nl.boodschappen.ApiTest;
 import org.junit.jupiter.api.Test;
 
-class ListTest extends ListApiTest {
+class ListTest extends ApiTest {
 
 	@Test
 	void householdSeesOnlySharedLists() {
@@ -101,6 +102,23 @@ class ListTest extends ListApiTest {
 		assertThat(jdbc.sql("select count(*) from purchase where voided_at is null").query(Long.class).single()).isEqualTo(1);
 	}
 
+	/** Another tab may have logged in as someone else, with the same cookie. */
+	@Test
+	void refusesRequestsMeantForAnotherUser() {
+		Api jaime = manager("jaime");
+		String list = createList(jaime, "Week", true);
+		String anna = id(member(jaime, "anna"));
+		String own = id(jaime);
+		jaime.header("X-User", own);
+		assertThat(send(jaime, list, addition("Melk")).status()).isEqualTo(200);
+		Api other = login("jaime").header("X-User", anna);
+		var refused = send(other, list, addition("Brood"));
+		assertThat(refused.status()).isEqualTo(409);
+		assertThat(refused.text("code")).isEqualTo("USER_CHANGED");
+		assertThat(other.get("/api/lists").text("code")).isEqualTo("USER_CHANGED");
+		assertThat(browser().header("X-User", anna).get("/api/lists").status()).isEqualTo(401);
+	}
+
 	@Test
 	void overviewCountsOpenItems() {
 		Api jaime = manager("jaime");
@@ -110,6 +128,7 @@ class ListTest extends ListApiTest {
 		send(jaime, list, bread);
 		send(jaime, list, operation("AFVINKEN", (String) bread.get("itemId"), "roundId", bread.get("roundId")));
 		assertThat(jaime.get("/api/lists").body().get(0).path("openCount").asInt()).isEqualTo(1);
+		assertThat(jaime.get("/api/lists").body().get(0).path("revision").asLong()).isEqualTo(3);
 	}
 
 }

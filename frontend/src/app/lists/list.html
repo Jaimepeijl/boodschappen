@@ -16,15 +16,6 @@
       </button>
     }
   </div>
-  @if (store.unsent(); as count) {
-    <p class="notice">
-      @if (count === 1) {
-        1 wijziging wordt verstuurd zodra er weer verbinding is. Laat de app open.
-      } @else {
-        {{ count }} wijzigingen worden verstuurd zodra er weer verbinding is. Laat de app open.
-      }
-    </p>
-  }
   @if (canEdit()) {
     <form class="add" (submit)="add($event, field)">
       <input
@@ -145,7 +136,7 @@
   }
 } @else if (store.error()) {
   <p class="error" role="alert">{{ store.error() }}</p>
-  <button type="button" (click)="store.load(id())">Opnieuw proberen</button>
+  <button type="button" (click)="store.show(id())">Opnieuw proberen</button>
   <p><a routerLink="/lijsten">Alle lijsten</a></p>
 }
 <app-toast />
@@ -160,4 +151,9 @@
       <small class="note">{{ item.note }}</small>
     }
   </span>
+  @if (store.waiting().has(item.id)) {
+    <span class="waiting"
+      ><app-icon name="klok" /><span class="hidden-text">nog niet verstuurd</span></span
+    >
+  }
 </ng-template>

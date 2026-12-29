@@ -73,6 +73,20 @@ describe('StatusService', () => {
     hidden.mockRestore();
   });
 
+  it('controleert bij aanhoudende fouten niet steeds meteen opnieuw', () => {
+    // The status address works, but other requests keep failing.
+    service.reportFailure();
+    http.expectOne('/api/status').flush({});
+    expect(service.state()).toBe('verbonden');
+    service.reportFailure();
+    service.reportFailure();
+    expect(service.state()).toBe('offline');
+    http.expectNone('/api/status');
+    vi.advanceTimersByTime(15_000);
+    http.expectOne('/api/status').flush({});
+    expect(service.state()).toBe('verbonden');
+  });
+
   it('gebruikt alleen het antwoord op de laatste controle', () => {
     service.check();
     const first = http.expectOne('/api/status');

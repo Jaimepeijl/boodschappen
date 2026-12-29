@@ -11,8 +11,8 @@
 </header>
 <main>
   <div role="status" data-testid="status">
-    @if (status.state() === 'offline') {
-      <p class="notice"><app-icon name="geenVerbinding" />Geen verbinding</p>
+    @if (notice(); as notice) {
+      <p class="notice"><app-icon name="geenVerbinding" />{{ notice }}</p>
     }
   </div>
   <router-outlet />

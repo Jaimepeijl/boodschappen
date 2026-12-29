@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
 import { ANNA, GUEST, JAIME, TestApp } from '../testing';
+import { LocalDb, Stored } from '../common/local-db';
+import { ChangeQueue } from './change-queue';
 import { Item, ShoppingList } from './list.models';
+import { ListStore } from './list.store';
 
 const url = () => TestBed.inject(Router).url;
 const OPERATIONS = '/api/lists/7/operations';
@@ -33,10 +36,25 @@ function list(items: Item[], change: Partial<ShoppingList> = {}): ShoppingList {
   };
 }
 
+const summary = ({ items, ...list }: ShoppingList) => ({
+  ...list,
+  openCount: items.filter((item) => item.status === 'OPEN').length,
+});
+
 async function openList(content: ShoppingList, user = JAIME): Promise<TestApp> {
   const app = await TestApp.open('/lijsten/7', user);
   await app.answer('GET', '/api/lists/7', content);
+  await app.answer('GET', '/api/lists', [summary(content)]);
   return app;
+}
+
+/** The app opened again on the same phone, without a connection. */
+const reopenOffline = (path = '/lijsten/7') => TestApp.open(path, 'offline', { keep: true });
+
+/** The connection returns: who is logged in, then the waiting changes. */
+async function reconnect(app: TestApp, user = JAIME): Promise<void> {
+  await app.answer('GET', '/api/status', {});
+  await app.answer('GET', '/api/session', { user });
 }
 
 const open = (app: TestApp) =>
@@ -55,11 +73,25 @@ describe('Lijstenoverzicht', () => {
     expect(url()).toBe('/lijsten/7');
   });
 
+  it('toont de lijsten pas als ze er zijn, en laat staan wat je al typt', async () => {
+    const app = await TestApp.open('/lijsten', JAIME);
+    await app.answer('GET', '/api/lists', [summary(list([]))]);
+    expect(app.text).not.toContain('Je hebt nog geen lijsten.');
+    expect(app.input('name')).toBeNull();
+    await app.answer('GET', '/api/lists/7', null, 500);
+    app.input('name').value = 'Weekend';
+    TestBed.inject(ListStore).changed('7', 1);
+    await app.settle();
+    await app.answer('GET', '/api/lists/7', list([]));
+    expect(app.text).toContain('Week');
+    expect(app.input('name').value).toBe('Weekend');
+  });
+
   it('laat een gast geen lijst maken', async () => {
     const app = await TestApp.open('/lijsten', GUEST);
-    await app.answer('GET', '/api/lists', [
-      { id: '7', name: 'Feest', type: 'ALGEMEEN', role: 'BEKIJKEN', openCount: 2 },
-    ]);
+    const feest = list([], { name: 'Feest', role: 'BEKIJKEN' });
+    await app.answer('GET', '/api/lists', [summary(feest)]);
+    await app.answer('GET', '/api/lists/7', feest);
     expect(app.text).toContain('Feest');
     expect(app.input('name')).toBeNull();
   });
@@ -190,7 +222,7 @@ describe('Lijst', () => {
     session.forget();
     void session.load();
     await app.answer('GET', '/api/session', { user: ANNA });
-    await app.answer('GET', '/api/status', { installedAt: '2027-01-01T00:00:00Z' });
+    await app.answer('GET', '/api/status', {});
     app.http.expectNone(OPERATIONS);
   });
 
@@ -234,9 +266,8 @@ describe('Lijst', () => {
     await app.click('Melk afvinken');
     const first = await app.answer('POST', OPERATIONS, null, 0);
     expect(open(app)).toEqual([]);
-    expect(app.text).toContain(
-      '1 wijziging wordt verstuurd zodra er weer verbinding is. Laat de app open.',
-    );
+    expect(app.page.querySelector('[data-testid="open"]')).not.toBeNull();
+    expect(TestBed.inject(ChangeQueue).unsent()).toBe(1);
     await app.answer('GET', '/api/status', { installedAt: '2027-01-01T00:00:00Z' });
     expect(
       await app.answer('POST', OPERATIONS, {
@@ -244,7 +275,7 @@ describe('Lijst', () => {
         item: item('a', 'Melk', { status: 'GEKOCHT' }),
       }),
     ).toEqual(first);
-    expect(app.text).not.toContain('wijziging wordt verstuurd');
+    expect(TestBed.inject(ChangeQueue).unsent()).toBe(0);
   });
 
   it('laat een kijker niets wijzigen', async () => {
@@ -302,7 +333,7 @@ describe('Lijst', () => {
       quantity: '2 pakken',
     });
     await app.click('Verwijderen');
-    await app.answer('POST', OPERATIONS, { revision: 3, item: item('a', 'Melk') });
+    await app.answer('POST', OPERATIONS, { revision: 3, item: item('a', 'Melk'), deleted: true });
     expect(open(app)).toEqual([]);
     await app.click('Ongedaan maken');
     expect(open(app)).toEqual(['Melk']);
@@ -350,5 +381,277 @@ describe('Lijst', () => {
   it('toont een gezinslid geen instellingen', async () => {
     const app = await openList(list([], { role: 'BEWERKEN' }), ANNA);
     expect(app.findButton('Lijst delen en instellen')).toBeUndefined();
+  });
+});
+
+describe('Zonder verbinding', () => {
+  const melk = item('a', 'Melk');
+  const brood = item('b', 'Brood');
+
+  it('opent en wijzigt een bewaarde lijst, en telt goed in het overzicht', async () => {
+    await openList(list([melk, brood]));
+    let app = await reopenOffline();
+    expect(open(app)).toEqual(['Melk', 'Brood']);
+    await app.click('Melk afvinken');
+    expect(open(app)).toEqual(['Brood']);
+    app = await reopenOffline('/lijsten');
+    expect(app.text).toContain('Week');
+    expect(app.text).toContain('1 open');
+    app = await reopenOffline();
+    expect(open(app)).toEqual(['Brood']);
+    await reconnect(app);
+    expect(
+      await app.answer('POST', OPERATIONS, {
+        revision: 2,
+        item: { ...melk, status: 'GEKOCHT', boughtAt: '2027-01-01T11:00:00Z' },
+        deleted: false,
+      }),
+    ).toMatchObject({ type: 'AFVINKEN', itemId: 'a' });
+    expect(open(app)).toEqual(['Brood']);
+  });
+
+  it('bewaart ook lijsten die je nog nooit hebt geopend', async () => {
+    let app = await TestApp.open('/lijsten', JAIME);
+    await app.answer('GET', '/api/lists', [summary(list([melk]))]);
+    await app.answer('GET', '/api/lists/7', list([melk]));
+    app = await reopenOffline();
+    expect(open(app)).toEqual(['Melk']);
+  });
+
+  it('legt uit dat een lijst nog niet op je telefoon staat', async () => {
+    let app = await TestApp.open('/lijsten', JAIME);
+    await app.answer('GET', '/api/lists', []);
+    app = await reopenOffline();
+    await app.answer('GET', '/api/lists/7', null, 0);
+    expect(app.text).toContain(
+      'Deze lijst staat nog niet op je telefoon. Open hem als er weer verbinding is.',
+    );
+  });
+
+  it('markeert alleen producten met een wijziging die wacht', async () => {
+    const app = await openList(list([melk, brood]));
+    await app.click('Details van Melk');
+    const quantity = app.input('quantity');
+    quantity.value = '2';
+    quantity.dispatchEvent(new Event('change'));
+    await app.settle();
+    expect(app.text).not.toContain('nog niet verstuurd');
+    await app.answer('POST', OPERATIONS, null, 0);
+    const marked = [...app.page.querySelectorAll('[data-testid="open"] li')].map((row) =>
+      row.textContent?.includes('nog niet verstuurd'),
+    );
+    expect(marked).toEqual([true, false]);
+  });
+
+  it('laat een intussen verwijderd product niet terugkomen', async () => {
+    await openList(list([]));
+    let app = await reopenOffline();
+    await app.submit({ name: 'Melk' });
+    app = await reopenOffline();
+    await reconnect(app);
+    // The server had already applied this change before someone else deleted the product.
+    await app.answer('POST', OPERATIONS, { revision: 2, item: melk, deleted: true });
+    expect(open(app)).toEqual([]);
+  });
+});
+
+describe('Bijwerken', () => {
+  it('haalt alleen lijsten op die veranderd zijn', async () => {
+    const app = await openList(list([]));
+    const other = list([], { id: '8', name: 'Ander' });
+    void TestBed.inject(ListStore).sync();
+    await app.settle();
+    await app.answer('GET', '/api/lists', [summary(list([])), summary(other)]);
+    app.http.expectNone('/api/lists/7');
+    await app.answer('GET', '/api/lists/8', other);
+    void TestBed.inject(ListStore).sync();
+    await app.settle();
+    await app.answer('GET', '/api/lists', [summary(list([], { name: 'Weekend' })), summary(other)]);
+    app.http.expectNone('/api/lists/8');
+    await app.answer('GET', '/api/lists/7', list([], { name: 'Weekend' }));
+    expect(app.text).toContain('Weekend');
+  });
+
+  it('negeert een antwoord van voor je laatste wijziging', async () => {
+    const app = await openList(list([item('a', 'Melk')]));
+    void TestBed.inject(ListStore).refresh('7');
+    await app.settle();
+    await app.click('Melk afvinken');
+    await app.answer('POST', OPERATIONS, {
+      revision: 2,
+      item: item('a', 'Melk', { status: 'GEKOCHT', boughtAt: '2027-01-01T11:00:00Z' }),
+      deleted: false,
+    });
+    await app.answer('GET', '/api/lists/7', list([item('a', 'Melk')]));
+    expect(open(app)).toEqual([]);
+    await app.answer('GET', '/api/lists/7', list([], { revision: 2 }));
+    app.http.expectNone('/api/lists/7');
+  });
+
+  it('laat een laat antwoord geen nieuwere lijst overschrijven', async () => {
+    const app = await openList(list([item('a', 'Melk')]));
+    await app.click('Details van Melk');
+    const quantity = app.input('quantity');
+    quantity.value = '2';
+    quantity.dispatchEvent(new Event('change'));
+    await app.settle();
+    void TestBed.inject(ListStore).refresh('7');
+    await app.settle();
+    const bought = { quantity: '2', status: 'GEKOCHT', boughtAt: '2027-01-01T11:00:00Z' } as const;
+    await app.answer('GET', '/api/lists/7', list([item('a', 'Melk', bought)], { revision: 3 }));
+    await app.answer('POST', OPERATIONS, {
+      revision: 2,
+      item: item('a', 'Melk', { quantity: '2' }),
+      deleted: false,
+    });
+    expect(open(app)).toEqual([]);
+  });
+
+  it('raakt niets kwijt als de telefoon traag leest', async () => {
+    let read!: (stored: Stored) => void;
+    const reading = new Promise<Stored>((resolve) => (read = resolve));
+    const slow = vi.spyOn(LocalDb.prototype, 'open').mockReturnValue(reading);
+    const app = await TestApp.open('/lijsten/7', JAIME);
+    const store = TestBed.inject(ListStore);
+    // The live connection does not know that the phone is still reading.
+    void store.sync();
+    store.changed('7', 1);
+    await app.settle();
+    app.http.expectNone('/api/lists');
+    app.http.expectNone('/api/lists/7');
+    read({ lists: [], queue: [] });
+    slow.mockRestore();
+    await app.settle();
+    await app.answer('GET', '/api/lists/7', list([item('a', 'Melk')]));
+    expect(open(app)).toEqual(['Melk']);
+  });
+
+  it('wacht even als de server wijzigingen steeds tegenhoudt', async () => {
+    const app = await openList(list([item('a', 'Melk')]));
+    await app.click('Melk afvinken');
+    await app.answer('POST', OPERATIONS, null, 403);
+    await app.answer('GET', '/api/session', { user: { ...JAIME } });
+    app.http.expectNone(OPERATIONS);
+  });
+
+  it('volgt een server die is teruggezet naar een oudere back-up', async () => {
+    const app = await openList(list([item('a', 'Melk')], { revision: 9 }));
+    void TestBed.inject(ListStore).refresh('7');
+    await app.settle();
+    await app.answer('GET', '/api/lists/7', list([item('b', 'Brood')], { revision: 4 }));
+    expect(open(app)).toEqual(['Brood']);
+    app.http.expectNone('/api/lists/7');
+  });
+
+  it('werkt een lijst bij als een ander die heeft veranderd', async () => {
+    const app = await openList(list([]));
+    const store = TestBed.inject(ListStore);
+    store.changed('7', 1);
+    await app.settle();
+    app.http.expectNone('/api/lists/7');
+    for (let revision = 2; revision <= 6; revision++) store.changed('7', revision);
+    await app.settle();
+    await app.answer('GET', '/api/lists/7', list([item('a', 'Melk')], { revision: 3 }));
+    await app.answer('GET', '/api/lists/7', list([item('b', 'Brood')], { revision: 6 }));
+    expect(open(app)).toEqual(['Brood']);
+    app.http.expectNone('/api/lists/7');
+  });
+
+  it('haalt niets extra op voor je eigen wijziging', async () => {
+    const app = await openList(list([item('a', 'Melk')]));
+    await app.click('Melk afvinken');
+    TestBed.inject(ListStore).changed('7', 2);
+    await app.settle();
+    app.http.expectNone('/api/lists/7');
+    await app.answer('POST', OPERATIONS, {
+      revision: 2,
+      item: item('a', 'Melk', { status: 'GEKOCHT', boughtAt: '2027-01-01T11:00:00Z' }),
+      deleted: false,
+    });
+    app.http.expectNone('/api/lists/7');
+  });
+});
+
+describe('Conflicten', () => {
+  const items = [item('a', 'Melk'), item('b', 'Brood'), item('c', 'Kaas')];
+  const names = ['Melk', 'Brood', 'Kaas'];
+  const toast = (app: TestApp) => app.page.querySelector('.toast')?.textContent?.trim();
+
+  /** Changes made without a connection, which the server refuses one by one. */
+  async function checkedOffline(count: number): Promise<TestApp> {
+    await openList(list(items));
+    let app = await reopenOffline();
+    for (const name of names.slice(0, count)) await app.click(`${name} afvinken`);
+    app = await reopenOffline();
+    await reconnect(app);
+    return app;
+  }
+
+  it('meldt niets als je iets verwijdert dat al weg is', async () => {
+    await openList(list(items));
+    let app = await reopenOffline();
+    await app.click('Details van Melk');
+    await app.click('Verwijderen');
+    app = await reopenOffline();
+    await reconnect(app);
+    await app.answer('POST', OPERATIONS, { code: 'ITEM_DELETED' }, 410);
+    expect(toast(app)).toBeUndefined();
+    expect(open(app)).toEqual(['Brood', 'Kaas']);
+  });
+
+  it('legt uit dat een ander het product heeft verwijderd', async () => {
+    const app = await checkedOffline(1);
+    await app.answer('POST', OPERATIONS, { code: 'ITEM_DELETED' }, 410);
+    expect(toast(app)).toBe('Iemand anders heeft dit product verwijderd.');
+    expect(open(app)).toEqual(['Brood', 'Kaas']);
+    await app.answer('GET', '/api/lists/7', list(items.slice(1), { revision: 2 }));
+    expect(open(app)).toEqual(['Brood', 'Kaas']);
+  });
+
+  it('vat meerdere weigeringen samen', async () => {
+    const app = await checkedOffline(3);
+    for (let i = 0; i < 3; i++) {
+      await app.answer('POST', OPERATIONS, { code: 'ITEM_DELETED' }, 410);
+    }
+    expect(toast(app)).toBe(
+      '3 wijzigingen konden niet worden doorgevoerd. De lijst is bijgewerkt.',
+    );
+  });
+
+  it('laat na ingetrokken toegang alleen de wijzigingen van die lijst vallen', async () => {
+    const other = list([item('d', 'Tent')], { id: '8', name: 'Vakantie' });
+    let app = await openList(list(items));
+    void TestBed.inject(ListStore).refresh('8');
+    await app.settle();
+    await app.answer('GET', '/api/lists/8', other);
+    app = await reopenOffline();
+    await app.click('Melk afvinken');
+    await app.click('Brood afvinken');
+    void app.harness.navigateByUrl('/lijsten/8');
+    await app.settle();
+    await app.click('Tent afvinken');
+    app = await reopenOffline();
+    await reconnect(app);
+    await app.answer('POST', OPERATIONS, { code: 'NOT_FOUND' }, 404);
+    await app.answer('GET', '/api/lists/7', { code: 'NOT_FOUND' }, 404);
+    app.http.expectNone(OPERATIONS);
+    await app.answer('POST', '/api/lists/8/operations', {
+      revision: 2,
+      item: item('d', 'Tent', { status: 'GEKOCHT', boughtAt: '2027-01-01T11:00:00Z' }),
+      deleted: false,
+    });
+    expect(url()).toBe('/lijsten');
+    expect(toast(app)).toBe('Je hebt geen toegang meer tot deze lijst.');
+    expect(TestBed.inject(ChangeQueue).pending()).toEqual([]);
+  });
+
+  it('laat alles vallen als je nog alleen mag bekijken', async () => {
+    const app = await checkedOffline(2);
+    await app.answer('POST', OPERATIONS, { code: 'NOT_ALLOWED' }, 403);
+    app.http.expectNone(OPERATIONS);
+    expect(toast(app)).toBe('Je mag deze lijst alleen bekijken.');
+    await app.answer('GET', '/api/lists/7', list(items, { role: 'BEKIJKEN' }));
+    expect(open(app)).toEqual(names);
+    expect(app.text).toContain('Alleen bekijken');
   });
 });

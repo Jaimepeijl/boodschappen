@@ -30,12 +30,27 @@ export async function join(browser: Browser, link: string, username: string): Pr
   return page;
 }
 
-export async function createList(page: Page, name: string, shared = true): Promise<void> {
+/** Returns the ID of the list. */
+export async function createList(page: Page, name: string, shared = true): Promise<string> {
   await page.goto('/lijsten');
   await page.getByLabel('Naam').fill(name);
   if (!shared) await page.getByLabel('Delen met je huishouden').tap();
-  await page.getByRole('button', { name: 'Lijst maken' }).tap();
+  // Other tests add lists at the same time, which moves the button away from under a tap.
+  await page.getByLabel('Naam').press('Enter');
   await expect(page.getByRole('heading', { name })).toBeVisible();
+  const id = page.url().split('/').pop()!;
+  created.push({ page, id });
+  return id;
+}
+
+const created: { page: Page; id: string }[] = [];
+
+/** Call this after each test: phones fetch every list, so old ones make each next run slower. */
+export async function deleteLists(): Promise<void> {
+  for (const { page, id } of created.splice(0)) {
+    const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
+    await page.context().request.delete(`/api/lists/${id}`, { headers: { 'X-XSRF-TOKEN': token } });
+  }
 }
 
 export async function add(page: Page, product: string): Promise<void> {

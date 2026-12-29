@@ -11,11 +11,12 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import nl.boodschappen.Api;
+import nl.boodschappen.ApiTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
-class OperationTest extends ListApiTest {
+class OperationTest extends ApiTest {
 
 	private Api jaime;
 
@@ -185,6 +186,14 @@ class OperationTest extends ListApiTest {
 		assertThat(check(anna, milk).text("code")).isEqualTo("ITEM_DELETED");
 		assertThat(send(jaime, list, operation("HERSTELLEN", item)).status()).isEqualTo(200);
 		assertThat(items().size()).isEqualTo(1);
+	}
+
+	@Test
+	void answerSaysWhetherTheItemIsDeleted() {
+		var milk = addition("Melk");
+		assertThat(send(jaime, list, milk).body().path("deleted").asBoolean(true)).isFalse();
+		assertThat(send(anna, list, operation("VERWIJDEREN", (String) milk.get("itemId"))).body().path("deleted").asBoolean()).isTrue();
+		assertThat(send(jaime, list, milk).body().path("deleted").asBoolean()).isTrue();
 	}
 
 	@Test

@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests',
   fullyParallel: true,
+  // Some tests follow several phones through a whole evening of shopping.
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
   use: {
     baseURL: process.env.BASE_URL ?? 'http://localhost:8090',

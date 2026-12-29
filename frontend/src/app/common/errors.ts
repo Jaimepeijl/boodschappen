@@ -1,8 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError } from 'rxjs';
 
+export const NO_CONNECTION = 'Geen verbinding. Probeer het zo nog eens.';
+
 const MESSAGES: Record<string, string> = {
   WRONG_CREDENTIALS: 'Naam of wachtwoord klopt niet.',
+  USER_CHANGED: 'Er is intussen iemand anders ingelogd op dit apparaat.',
   TOO_MANY_ATTEMPTS: 'Te vaak geprobeerd. Wacht een kwartier.',
   CURRENT_PASSWORD_WRONG: 'Je huidige wachtwoord klopt niet.',
   PASSWORD_INVALID: 'Kies een wachtwoord van minstens 10 en hoogstens 72 tekens.',
@@ -43,6 +46,6 @@ export function isConnectionError(error: unknown): boolean {
 }
 
 export function errorMessage(error: unknown): string {
-  if (isConnectionError(error)) return 'Geen verbinding. Probeer het zo nog eens.';
+  if (isConnectionError(error)) return NO_CONNECTION;
   return MESSAGES[errorCode(error) ?? ''] ?? 'Er ging iets mis. Probeer het opnieuw.';
 }

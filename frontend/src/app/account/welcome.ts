@@ -119,7 +119,8 @@ export class Welcome implements OnInit {
   private async load(): Promise<void> {
     this.error.set('');
     try {
-      await this.session.ensureLoaded();
+      // The stored user may be logged out by now, for example after a forgotten password.
+      if (!this.session.confirmed()) await this.session.load();
       this.link.set(await firstValueFrom(this.http.get<LinkInfo>(`/api/links/${this.token()}`)));
     } catch (error) {
       this.error.set(errorMessage(error));

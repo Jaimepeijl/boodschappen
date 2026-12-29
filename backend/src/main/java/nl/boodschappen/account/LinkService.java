@@ -174,6 +174,7 @@ public class LinkService {
 		if (link.purpose() == Purpose.HUISHOUDEN) {
 			requireNoHousehold(link.householdId(), userId);
 			users.addMember(link.householdId(), userId, HouseholdRole.LID);
+			lists.joinedHousehold();
 		}
 		else {
 			lists.addGuest(link.listId(), userId, link.listRole());

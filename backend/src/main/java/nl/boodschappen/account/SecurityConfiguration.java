@@ -1,5 +1,6 @@
 package nl.boodschappen.account;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -41,6 +43,8 @@ class SecurityConfiguration {
 	SecurityFilterChain securityFilterChain(HttpSecurity http, Sessions sessions, UserRepository users) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
+				// The end of a live connection; its start was checked.
+				.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/status", "/api/session", "/api/links/*").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/login", "/api/links/*/accept").permitAll()
 				.requestMatchers("/api/**").authenticated()
@@ -77,12 +81,21 @@ class SecurityConfiguration {
 		@Override
 		protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 				throws ServletException, IOException {
-			sessions.userId(request).flatMap(users::find).ifPresent(user -> {
+			AppUser current = sessions.userId(request).flatMap(users::find).orElse(null);
+			String expected = request.getHeader("X-User");
+			if (current != null && expected != null && !expected.equals(current.id().toString())) {
+				// Another tab logged in as someone else: never act in the name of the wrong person.
+				response.setStatus(HttpStatus.CONFLICT.value());
+				response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+				response.getWriter().write("{\"status\":409,\"code\":\"USER_CHANGED\"}");
+				return;
+			}
+			if (current != null) {
 				SecurityContext context = SecurityContextHolder.createEmptyContext();
 				context.setAuthentication(
-						UsernamePasswordAuthenticationToken.authenticated(new CurrentUser(user.id()), null, List.of()));
+						UsernamePasswordAuthenticationToken.authenticated(new CurrentUser(current.id()), null, List.of()));
 				SecurityContextHolder.setContext(context);
-			});
+			}
 			chain.doFilter(request, response);
 		}
 

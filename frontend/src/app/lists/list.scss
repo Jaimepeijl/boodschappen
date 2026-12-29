@@ -84,6 +84,13 @@
   min-width: 0;
 }
 
+.waiting {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  color: var(--color-orange);
+}
+
 .note {
   display: block;
   margin-left: 0;

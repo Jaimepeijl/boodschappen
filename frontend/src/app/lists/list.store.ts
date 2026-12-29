@@ -1,58 +1,67 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { computed, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, fromEvent } from 'rxjs';
 import { SessionService } from '../account/session.service';
 import { errorCode, errorMessage, isConnectionError } from '../common/errors';
-import { rememberLastList } from '../common/storage';
+import { LocalDb } from '../common/local-db';
+import { lastList, rememberLastList } from '../common/storage';
 import { ToastService } from '../common/toast';
 import { StatusService } from '../status/status.service';
-import { applyOperation, Item, ItemFields, nameKey, Operation, ShoppingList } from './list.models';
+import { Answer, ChangeQueue, QueueListener } from './change-queue';
+import {
+  applyOperation,
+  Item,
+  ItemFields,
+  ListSummary,
+  nameKey,
+  Operation,
+  Pending,
+  ShoppingList,
+} from './list.models';
 
-const FIRST_RETRY_MS = 2_000;
-const MAX_RETRY_MS = 30_000;
 const UNDO_BUYING_MS = 10 * 60_000;
-
-interface Pending {
-  listId: string;
-  operation: Operation;
-  /** Only for undoing a deletion: what to show until the server answers. */
-  item?: Item;
-}
+const NO_ACCESS = 'Je hebt geen toegang meer tot deze lijst.';
 
 /**
- * The open list. Changes show at once and are sent one by one, in order. A change stays in the
- * queue with the same ID until the server has answered, so it is never lost or applied twice.
+ * All lists of the user. The phone keeps a copy of each list as the server last sent it, and the
+ * screen shows that copy with the unsent changes on top. Everything therefore works without a
+ * connection and shows at once.
  */
 @Injectable({ providedIn: 'root' })
-export class ListStore {
+export class ListStore implements QueueListener {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly db = inject(LocalDb);
+  private readonly queue = inject(ChangeQueue);
   private readonly session = inject(SessionService);
   private readonly status = inject(StatusService);
   private readonly toasts = inject(ToastService);
 
-  /** The list as the server last sent it, without the changes in the queue. */
-  private readonly server = signal<ShoppingList | null>(null);
-  private readonly queue = signal<Pending[]>([]);
-  private readonly failures = signal(0);
-  private sending = false;
-  private retry?: ReturnType<typeof setTimeout>;
-  private userId?: string;
-  private opened?: string;
-  /** Others changed the list, and their changes are not in `server` yet. */
-  private behind = false;
+  private readonly copies = signal<ReadonlyMap<string, ShoppingList>>(new Map());
+  private readonly synced = signal(false);
+  private readonly opened = signal<string | null>(null);
   /** Products the server turned out to know by another ID. */
   private readonly knownAs = signal<Record<string, string>>({});
+  private owner?: string;
+  /** Resolves when the copies on this phone are read. */
+  private ready: Promise<void> = Promise.resolve();
+  /** The revision of the last own change that was confirmed. */
+  private readonly ownRevision = new Map<string, number>();
+  /** The highest revision that is known to exist. A copy with a lower one misses changes. */
+  private readonly newest = new Map<string, number>();
+  /** Requests that are busy, by list or 'sync'. */
+  private readonly runs = new Map<string, { again: boolean; done: Promise<void> }>();
+  private refusals: string[] = [];
+  private readonly outdated = new Set<string>();
 
+  /** Why the opened list cannot be shown. */
   readonly error = signal('');
+  readonly syncError = signal('');
   readonly list = computed(() => {
-    const list = this.server();
-    if (!list) return null;
-    const items = this.queue()
-      .filter((pending) => pending.listId === list.id)
-      .reduce((items, { operation, item }) => applyOperation(items, operation, item), list.items);
-    return { ...list, items };
+    const list = this.copies().get(this.opened() ?? '');
+    return list ? this.withChanges(list) : null;
   });
   readonly open = computed(() =>
     (this.list()?.items ?? [])
@@ -65,66 +74,236 @@ export class ListStore {
       .sort((a, b) => b.boughtAt!.localeCompare(a.boughtAt!))
       .slice(0, 20),
   );
-  /** Changes that could not be sent yet. */
-  readonly unsent = computed(() => (this.failures() ? this.queue().length : 0));
+  /** Products with a change that waits for the connection. */
+  readonly waiting = computed(
+    () =>
+      new Set(
+        this.queue.unsent() ? this.queue.pending().map((pending) => pending.operation.itemId) : [],
+      ),
+  );
+  /** Null as long as nothing is known: no copies, and no answer from the server. */
+  readonly lists = computed<ListSummary[] | null>(() => {
+    if (!this.copies().size && !this.synced()) return null;
+    return [...this.copies().values()]
+      .map((copy) => {
+        const { items, ...list } = this.withChanges(copy);
+        return { ...list, openCount: items.filter((item) => item.status === 'OPEN').length };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'nl') || a.id.localeCompare(b.id));
+  });
 
   constructor() {
-    // Changes of one person must never be sent in the name of another.
+    this.queue.listener = this;
+    // Only another user counts; the same one arrives again with every check of the session.
+    const userId = computed(() => this.session.user()?.id);
     effect(() => {
-      const id = this.session.user()?.id;
-      if (id && this.userId && id !== this.userId) untracked(() => this.reset());
-      this.userId = id ?? this.userId;
+      const id = userId();
+      this.session.confirmed();
+      if (id) untracked(() => void this.start(id));
     });
-    this.status.onReconnect(() => this.sendIn(this.failures() <= 1 ? 0 : this.pause()));
+    const document = inject(DOCUMENT);
+    const catchUp = () => {
+      if (this.owner && !document.hidden) void this.start(this.owner);
+    };
+    this.status.onReconnect(catchUp);
+    fromEvent(document, 'visibilitychange').pipe(takeUntilDestroyed()).subscribe(catchUp);
   }
 
-  async load(id: string): Promise<void> {
-    if (this.server()?.id !== id) this.server.set(null);
-    // "Ongedaan maken" belongs to the list that was open.
-    if (this.opened && this.opened !== id) this.toasts.clear();
-    this.error.set('');
-    this.opened = id;
-    try {
-      const list = await firstValueFrom(this.http.get<ShoppingList>(`/api/lists/${id}`));
-      if (this.opened !== id) return;
-      const current = this.server();
-      // An answer from before the last change would bring back an old state.
-      this.behind = !!current && list.revision < current.revision;
-      if (!this.behind) this.server.set(list);
-      rememberLastList(id);
-      await this.send();
-      this.catchUp();
-    } catch (error) {
-      if (this.opened !== id) return;
-      if (errorCode(error) === 'NOT_FOUND') this.leave(id);
-      else if (isConnectionError(error)) this.status.reportFailure();
-      if (!this.server()) this.error.set(errorMessage(error));
+  /** First what this phone knows, then sending, then the changes of others. */
+  private async start(userId: string): Promise<void> {
+    if (userId !== this.owner) {
+      this.empty();
+      this.owner = userId;
+      this.queue.restore(userId, []);
+      this.ready = this.read(userId);
     }
+    await this.ready;
+    await this.queue.send();
+    if (this.mayAsk(userId)) await this.sync();
   }
 
-  /** The list is gone for this user. */
-  leave(id: string, message = 'Je hebt geen toegang meer tot deze lijst.'): void {
-    this.server.set(null);
-    this.queue.update((queue) => queue.filter((pending) => pending.listId !== id));
-    rememberLastList(null);
-    this.toasts.show(message);
-    if (this.router.url === `/lijsten/${id}`)
-      void this.router.navigateByUrl('/lijsten', { replaceUrl: true });
+  private mayAsk(userId: string): boolean {
+    return userId === this.owner && this.session.confirmedId() === userId;
   }
 
-  private reset(): void {
-    clearTimeout(this.retry);
-    this.server.set(null);
-    this.queue.set([]);
-    this.failures.set(0);
-    this.behind = false;
+  private async read(userId: string): Promise<void> {
+    const { lists, queue } = await this.db.open(userId);
+    if (userId !== this.owner) return;
+    this.copies.set(new Map(lists.map((list) => [list.id, list])));
+    this.queue.restore(userId, queue);
+  }
+
+  private empty(): void {
+    this.copies.set(new Map());
+    this.synced.set(false);
+    this.knownAs.set({});
+    this.ownRevision.clear();
+    this.newest.clear();
+    this.runs.clear();
+    this.outdated.clear();
+    this.refusals = [];
     this.toasts.clear();
   }
 
-  /** Waits until the queue is empty, because each answer moves the list further. */
-  private catchUp(): void {
-    const id = this.server()?.id;
-    if (this.behind && id && id === this.opened && !this.queue().length) void this.load(id);
+  /** After logging out nothing stays on this phone. */
+  async forget(): Promise<void> {
+    this.owner = undefined;
+    this.queue.restore('', []);
+    this.empty();
+    await this.db.clear();
+  }
+
+  private withChanges(list: ShoppingList): ShoppingList {
+    const items = this.queue
+      .pending()
+      .filter((pending) => pending.listId === list.id)
+      .reduce((items, { operation, item }) => applyOperation(items, operation, item), list.items);
+    return { ...list, items };
+  }
+
+  /** Shows a list; without a copy it is fetched first. */
+  async show(id: string): Promise<void> {
+    // "Ongedaan maken" belongs to the list that was open.
+    if (this.opened() && this.opened() !== id) this.toasts.clear();
+    this.opened.set(id);
+    this.error.set('');
+    const user = this.session.user();
+    if (user && user.id !== this.owner) void this.start(user.id);
+    await this.ready;
+    if (this.copies().has(id)) rememberLastList(id);
+    else await this.refresh(id);
+  }
+
+  /** Fetches every list that changed, also the ones that were never opened. */
+  sync(): Promise<void> {
+    return this.once('sync', () => this.syncOnce());
+  }
+
+  private async syncOnce(): Promise<void> {
+    // Otherwise reading the phone would later overwrite what the server says.
+    await this.ready;
+    const owner = this.owner;
+    const before = new Map([...this.copies().values()].map((copy) => [copy.id, copy.revision]));
+    try {
+      const lists = await firstValueFrom(this.http.get<ListSummary[]>('/api/lists'));
+      if (owner !== this.owner) return;
+      this.syncError.set('');
+      // A list that was made during this request is not in the answer.
+      const gone = [...before.keys()].filter((id) => !lists.some((list) => list.id === id));
+      gone.forEach((id) => this.leave(id));
+      await Promise.all(lists.map((list) => this.refreshIfChanged(list, before.get(list.id))));
+      if (owner === this.owner) this.synced.set(true);
+    } catch (error) {
+      if (owner !== this.owner) return;
+      this.syncError.set(errorMessage(error));
+    }
+  }
+
+  private async refreshIfChanged(list: ListSummary, before?: number): Promise<void> {
+    await this.runs.get(list.id)?.done;
+    const copy = this.copies().get(list.id);
+    if (
+      !copy ||
+      copy.name !== list.name ||
+      copy.role !== list.role ||
+      copy.revision < list.revision ||
+      // Lower without own changes in between: the server went back to a backup.
+      (copy.revision > list.revision && copy.revision === before)
+    ) {
+      await this.refresh(list.id);
+    }
+  }
+
+  refresh(id: string): Promise<void> {
+    return this.once(id, () => this.refreshOnce(id));
+  }
+
+  /** Asking several times during one request becomes one extra request afterwards. */
+  private once(key: string, action: () => Promise<void>): Promise<void> {
+    const busy = this.runs.get(key);
+    if (busy) {
+      busy.again = true;
+      return busy.done;
+    }
+    const run = { again: false, done: Promise.resolve() };
+    this.runs.set(key, run);
+    run.done = (async () => {
+      do {
+        run.again = false;
+        await action();
+      } while (run.again && this.runs.get(key) === run);
+      if (this.runs.get(key) === run) this.runs.delete(key);
+    })();
+    return run.done;
+  }
+
+  private async refreshOnce(id: string): Promise<void> {
+    await this.ready;
+    const owner = this.owner;
+    const newest = this.newest.get(id);
+    const own = this.ownRevision.get(id);
+    try {
+      const list = await firstValueFrom(this.http.get<ShoppingList>(`/api/lists/${id}`));
+      if (owner !== this.owner) return;
+      const ownNow = this.ownRevision.get(id) ?? -1;
+      if (ownNow !== (own ?? -1) && list.revision < ownNow) {
+        // An answer from before the last own change would bring back an old state.
+        if (!this.hasPending(id)) void this.refresh(id);
+        return;
+      }
+      if (this.newest.get(id) === newest) this.newest.set(id, list.revision);
+      this.keep(list);
+      if (this.opened() === id) rememberLastList(id);
+    } catch (error) {
+      if (owner !== this.owner) return;
+      if (errorCode(error) === 'NOT_FOUND') this.leave(id);
+      else {
+        if (this.opened() !== id) return;
+        this.error.set(
+          isConnectionError(error)
+            ? 'Deze lijst staat nog niet op je telefoon. Open hem als er weer verbinding is.'
+            : errorMessage(error),
+        );
+      }
+    }
+  }
+
+  /** The server says that a list has this revision now. */
+  changed(id: string, revision: number): void {
+    this.newest.set(id, Math.max(revision, this.newest.get(id) ?? 0));
+    this.catchUp(id);
+  }
+
+  /** Waits for own changes, because each answer moves the list further. */
+  private catchUp(id: string): void {
+    if (this.hasPending(id) && !this.queue.unsent()) return;
+    const revision = this.copies().get(id)?.revision ?? -1;
+    if (revision < (this.newest.get(id) ?? -1)) void this.refresh(id);
+  }
+
+  private hasPending(id: string): boolean {
+    return this.queue.pending().some((pending) => pending.listId === id);
+  }
+
+  private keep(list: ShoppingList): void {
+    this.copies.update((copies) => new Map(copies).set(list.id, list));
+    void this.db.saveList(list);
+  }
+
+  /** The list is gone for this user. */
+  leave(id: string, message = NO_ACCESS): void {
+    const pending = this.hasPending(id);
+    this.copies.update((copies) => new Map([...copies].filter(([other]) => other !== id)));
+    this.queue.removeList(id);
+    this.ownRevision.delete(id);
+    this.newest.delete(id);
+    this.outdated.delete(id);
+    void this.db.removeList(id);
+    if (lastList() === id) rememberLastList(null);
+    if (this.opened() === id || pending) this.toasts.show(message);
+    if (this.opened() === id) this.opened.set(null);
+    if (this.router.url === `/lijsten/${id}`)
+      void this.router.navigateByUrl('/lijsten', { replaceUrl: true });
   }
 
   /** The current ID of an item, also when the server replaced the one made here. */
@@ -134,7 +313,8 @@ export class ListStore {
 
   /** The new name of the list; its items come from the server. */
   renamed(name: string): void {
-    this.server.update((list) => list && { ...list, name });
+    const list = this.copies().get(this.opened() ?? '');
+    if (list) this.keep({ ...list, name });
   }
 
   add(name: string): void {
@@ -174,114 +354,71 @@ export class ListStore {
     fields: Partial<Operation> = {},
     item?: Item,
   ): void {
-    const operation = {
+    const operation: Operation = {
       ...fields,
       id: crypto.randomUUID(),
       type,
       itemId: this.currentId(itemId),
       at: new Date().toISOString(),
     };
-    this.queue.update((queue) => [...queue, { listId: this.server()!.id, operation, item }]);
-    // While waiting for the connection, the retry sends this change too.
-    if (!this.failures()) void this.send();
+    const listId = this.opened();
+    if (listId) this.queue.add(listId, operation, item);
   }
 
-  private async send(): Promise<void> {
-    if (this.sending) return;
-    this.sending = true;
-    clearTimeout(this.retry);
-    try {
-      for (let next = this.queue()[0]; next; next = this.queue()[0]) {
-        if (!(await this.sendOne(next))) break;
-      }
-    } finally {
-      this.sending = false;
-    }
-  }
-
-  private async sendOne(pending: Pending): Promise<boolean> {
-    const { listId, operation } = pending;
-    try {
-      const result = await firstValueFrom(
-        this.http.post<{ revision: number; item: Item }>(
-          `/api/lists/${listId}/operations`,
-          operation,
-        ),
-      );
-      this.confirmed(pending, result.revision, result.item);
-      this.failures.set(0);
-      return true;
-    } catch (error) {
-      const status = error instanceof HttpErrorResponse ? error.status : 0;
-      if (errorCode(error) || status === 400) {
-        this.refused(pending, error);
-        return true;
-      }
-      // Logged out: the queue continues when the list opens again after logging in.
-      if (status === 401) return false;
-      this.failures.update((count) => count + 1);
-      if (isConnectionError(error)) this.status.reportFailure();
-      else {
-        // Without a code, 403 means that the cookie for changes is missing.
-        if (status === 403) await this.session.load().catch(() => undefined);
-        this.sendIn(this.pause());
-      }
-      return false;
-    }
-  }
-
-  private confirmed(done: Pending, revision: number, item: Item): void {
-    const { operation, listId } = done;
-    // The server may know a new product by another ID, or put it back in another round.
-    const translate = (pending: Pending): Pending => {
-      if (operation.type !== 'TOEVOEGEN') return pending;
-      const next = { ...pending.operation };
-      if (next.itemId === operation.itemId) next.itemId = item.id;
-      if (next.roundId === operation.roundId) {
-        next.itemId = item.id;
-        next.roundId = item.roundId;
-      }
-      return { ...pending, operation: next };
-    };
+  confirmed({ operation, listId }: Pending, { revision, item, deleted }: Answer): void {
     if (operation.type === 'TOEVOEGEN' && item.id !== operation.itemId) {
       this.knownAs.update((ids) => ({ ...ids, [operation.itemId]: item.id }));
     }
-    this.server.update((list) => {
-      if (list?.id !== listId) return list;
-      if (revision > list.revision + 1) this.behind = true;
-      // Names are unique, so an older product with this name has made room.
-      const others = list.items.filter(
-        (other) => other.id !== item.id && nameKey(other.name) !== nameKey(item.name),
-      );
-      const items =
-        operation.type === 'VERWIJDEREN'
-          ? list.items.filter((other) => other.id !== item.id)
-          : [...others, item];
-      return { ...list, items, revision: Math.max(list.revision, revision) };
-    });
-    this.queue.update((queue) => queue.filter((pending) => pending !== done).map(translate));
-    this.catchUp();
-  }
-
-  private refused(refused: Pending, error: unknown): void {
-    const id = refused.operation.itemId;
-    this.queue.update((queue) =>
-      queue.filter(
-        (pending) =>
-          pending !== refused &&
-          (refused.operation.type !== 'TOEVOEGEN' || pending.operation.itemId !== id),
-      ),
+    const list = this.copies().get(listId);
+    if (!list) return;
+    if (revision <= list.revision && !deleted) return; // The copy has this change, and later ones.
+    this.ownRevision.set(listId, revision);
+    this.newest.set(listId, Math.max(revision, this.newest.get(listId) ?? 0));
+    const others = list.items.filter(
+      (other) =>
+        other.id !== item.id &&
+        // Names are unique, so an older product with this name has made room.
+        (deleted || nameKey(other.name) !== nameKey(item.name)),
     );
-    this.toasts.show(errorMessage(error));
-    if (this.server()?.id === refused.listId) void this.load(refused.listId);
+    this.keep({
+      ...list,
+      items: deleted ? others : [...others, item],
+      // After a gap the copy misses changes of others, so it keeps its old revision.
+      revision: revision === list.revision + 1 ? revision : list.revision,
+    });
   }
 
-  private pause(): number {
-    return Math.min(FIRST_RETRY_MS * 2 ** (this.failures() - 1), MAX_RETRY_MS);
+  async refused({ operation, listId }: Pending, error: unknown): Promise<void> {
+    const code = errorCode(error);
+    if (code === 'NOT_FOUND') {
+      // Either the list is gone, which `leave` explains, or only this product.
+      await this.refresh(listId);
+      if (!this.copies().has(listId)) return;
+    }
+    this.outdated.add(listId);
+    if (code === 'NOT_ALLOWED') this.queue.removeList(listId);
+    if (code === 'ITEM_DELETED') {
+      const list = this.copies().get(listId);
+      if (list) {
+        this.keep({ ...list, items: list.items.filter((item) => item.id !== operation.itemId) });
+      }
+      // It is gone, which is what the user wanted.
+      if (operation.type === 'VERWIJDEREN') return;
+    }
+    this.refusals.push(errorMessage(error));
   }
 
-  private sendIn(milliseconds: number): void {
-    clearTimeout(this.retry);
-    this.retry = setTimeout(() => void this.send(), milliseconds);
+  finished(): void {
+    const refusals = this.refusals;
+    this.refusals = [];
+    if (refusals.length === 1) this.toasts.show(refusals[0]);
+    if (refusals.length > 1) {
+      this.toasts.show(
+        `${refusals.length} wijzigingen konden niet worden doorgevoerd. De lijst is bijgewerkt.`,
+      );
+    }
+    for (const id of this.outdated) void this.refresh(id);
+    this.outdated.clear();
+    for (const id of this.copies().keys()) this.catchUp(id);
   }
 }
