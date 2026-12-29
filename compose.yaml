@@ -1,7 +1,7 @@
 name: boodschappen
 services:
   app:
-    image: ${APP_IMAGE}:${APP_VERSION}
+    build: .
     restart: unless-stopped
     depends_on:
       postgres:

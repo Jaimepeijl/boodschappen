@@ -20,9 +20,8 @@ describe('StatusService', () => {
 
   it('is verbonden als de server antwoordt', () => {
     service.check();
-    http.expectOne('/api/status').flush({ version: '0.1.0', installedAt: '2027-01-01T00:00:00Z' });
+    http.expectOne('/api/status').flush({ installedAt: '2027-01-01T00:00:00Z' });
     expect(service.state()).toBe('verbonden');
-    expect(service.version()).toBe('0.1.0');
   });
 
   it('is offline zonder netwerk', () => {
@@ -63,7 +62,7 @@ describe('StatusService', () => {
     service.check();
     http.expectOne('/api/status').error(new ProgressEvent('error'));
     vi.advanceTimersByTime(15_000);
-    http.expectOne('/api/status').flush({ version: '0.1.0', installedAt: '2027-01-01T00:00:00Z' });
+    http.expectOne('/api/status').flush({ installedAt: '2027-01-01T00:00:00Z' });
     expect(service.state()).toBe('verbonden');
   });
 
@@ -79,7 +78,7 @@ describe('StatusService', () => {
     const first = http.expectOne('/api/status');
     service.check();
     expect(first.cancelled).toBe(true);
-    http.expectOne('/api/status').flush({ version: '0.1.0', installedAt: '2027-01-01T00:00:00Z' });
+    http.expectOne('/api/status').flush({ installedAt: '2027-01-01T00:00:00Z' });
     expect(service.state()).toBe('verbonden');
   });
 });

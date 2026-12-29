@@ -21,13 +21,13 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('h1 img')?.alt).toBe('WaterPeijl');
   });
 
-  it('toont de verbinding en versie', async () => {
+  it('toont dat er verbinding is', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     expect(statusText(fixture.nativeElement)).toBe('Verbinden…');
-    http.expectOne('/api/status').flush({ version: '0.1.0', installedAt: '2027-01-01T00:00:00Z' });
+    http.expectOne('/api/status').flush({ installedAt: '2027-01-01T00:00:00Z' });
     await fixture.whenStable();
-    expect(statusText(fixture.nativeElement)).toBe('Verbonden · versie 0.1.0');
+    expect(statusText(fixture.nativeElement)).toBe('Verbonden');
   });
 
   it('meldt dat er geen verbinding is', async () => {

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 BASE_URL="${BASE_URL:-http://localhost:8090}"
-compose() { docker compose -f deploy/compose.yaml "$@"; }
+compose() { docker compose "$@"; }
 fail() { echo "Herstel MISLUKT: $1" >&2; exit 1; }
 installed_at() {
   curl -fsS "$BASE_URL/api/status" | sed -E 's/.*"installedAt":"([^"]+)".*/\1/'

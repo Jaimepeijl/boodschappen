@@ -19,10 +19,8 @@ class StatusTest {
 	MockMvcTester mvc;
 
 	@Test
-	void statusShowsVersionAndInstallationDate() {
+	void statusShowsInstallationDate() {
 		assertThat(mvc.get().uri("/api/status")).hasStatusOk().bodyJson()
-			.extractingPath("$.version").isEqualTo("dev");
-		assertThat(mvc.get().uri("/api/status")).bodyJson()
 			.extractingPath("$.installedAt").asString().isNotBlank();
 	}
 

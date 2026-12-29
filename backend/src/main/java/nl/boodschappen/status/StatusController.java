@@ -2,7 +2,6 @@ package nl.boodschappen.status;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -12,11 +11,8 @@ class StatusController {
 
 	private final JdbcClient jdbc;
 
-	private final String version;
-
-	StatusController(JdbcClient jdbc, @Value("${app.version}") String version) {
+	StatusController(JdbcClient jdbc) {
 		this.jdbc = jdbc;
-		this.version = version;
 	}
 
 	@GetMapping("/api/status")
@@ -25,10 +21,10 @@ class StatusController {
 			.query(OffsetDateTime.class)
 			.single()
 			.toInstant();
-		return new Status(version, installedAt);
+		return new Status(installedAt);
 	}
 
-	record Status(String version, Instant installedAt) {
+	record Status(Instant installedAt) {
 	}
 
 }

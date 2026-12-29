@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 test('opent en is verbonden', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'WaterPeijl' })).toBeVisible();
-  await expect(page.getByTestId('status')).toContainText('Verbonden');
+  await expect(page.getByTestId('status')).toHaveText('Verbonden');
 });
 test('opent ook op een diepe link', async ({ page }) => {
   await page.goto('/lijsten/12');
@@ -12,7 +12,7 @@ test('opent ook op een diepe link', async ({ page }) => {
 });
 test('is toegankelijk en gebruikt de juiste achtergrond', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('status')).toContainText('Verbonden');
+  await expect(page.getByTestId('status')).toHaveText('Verbonden');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(250, 246, 239)');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

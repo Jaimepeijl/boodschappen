@@ -5,4 +5,4 @@
 .git
 .idea
 .superpowers
-deploy/.env
+.env

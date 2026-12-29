@@ -28,4 +28,4 @@ plan.md
 *.md
 
 .idea/
-deploy/.env
+.env
