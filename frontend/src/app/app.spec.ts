@@ -18,16 +18,15 @@ describe('App', () => {
   it('toont de naam van de app', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('h1 img')?.alt).toBe('WaterPeijl');
+    expect(fixture.nativeElement.querySelector('header img')?.alt).toBe('WaterPeijl');
   });
 
-  it('toont dat er verbinding is', async () => {
+  it('zegt niets zolang er verbinding is', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    expect(statusText(fixture.nativeElement)).toBe('Verbinden…');
     http.expectOne('/api/status').flush({ installedAt: '2027-01-01T00:00:00Z' });
     await fixture.whenStable();
-    expect(statusText(fixture.nativeElement)).toBe('Verbonden');
+    expect(statusText(fixture.nativeElement)).toBe('');
   });
 
   it('meldt dat er geen verbinding is', async () => {

@@ -1,29 +1,19 @@
 <header>
-  <h1><img src="logo.svg" alt="WaterPeijl" height="48" /></h1>
+  <div>
+    <a class="logo" routerLink="/"><img src="logo.svg" alt="WaterPeijl" height="48" /></a>
+    @if (session.user()) {
+      <nav aria-label="Hoofdmenu">
+        <a routerLink="/lijsten" aria-label="Lijsten"><app-icon name="lijst" /></a>
+        <a routerLink="/huishouden" aria-label="Huishouden"><app-icon name="huis" /></a>
+      </nav>
+    }
+  </div>
 </header>
 <main>
-  <p
-    class="status"
-    [class.offline]="status.state() === 'offline'"
-    role="status"
-    data-testid="status"
-  >
-    @switch (status.state()) {
-      @case ('laden') {
-        Verbinden…
-      }
-      @case ('verbonden') {
-        Verbonden
-      }
-      @case ('offline') {
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-          <path
-            d="M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-3-2M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"
-          />
-        </svg>
-        Geen verbinding
-      }
+  <div role="status" data-testid="status">
+    @if (status.state() === 'offline') {
+      <p class="notice"><app-icon name="geenVerbinding" />Geen verbinding</p>
     }
-  </p>
+  </div>
   <router-outlet />
 </main>

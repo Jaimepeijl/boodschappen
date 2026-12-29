@@ -9,7 +9,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'android', use: { ...devices['Pixel 7'] } },
-    { name: 'iphone', use: { ...devices['iPhone 15'] } },
+    { name: 'eerste-account', testMatch: 'first-account.setup.ts', use: devices['Pixel 7'] },
+    { name: 'android', use: { ...devices['Pixel 7'] }, dependencies: ['eerste-account'] },
+    { name: 'iphone', use: { ...devices['iPhone 15'] }, dependencies: ['eerste-account'] },
   ],
 });

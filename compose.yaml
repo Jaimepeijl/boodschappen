@@ -10,6 +10,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/boodschappen
       SPRING_DATASOURCE_USERNAME: boodschappen
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Vul POSTGRES_PASSWORD in}
+      RESET_USER: ${RESET_USER:-}
     ports:
       - "127.0.0.1:${APP_PORT:-8090}:8080"
     mem_limit: 768m

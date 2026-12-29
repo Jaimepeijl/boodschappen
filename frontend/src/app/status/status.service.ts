@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core';
+import { DestroyRef, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Subscription, timeout } from 'rxjs';
 
 const TIMEOUT_MS = 5_000;
@@ -31,6 +31,22 @@ export class StatusService {
       window?.removeEventListener('offline', checkIfVisible);
       document.removeEventListener('visibilitychange', checkIfVisible);
       this.request?.unsubscribe();
+    });
+  }
+
+  /** Another request failed: assume there is no connection until a check succeeds. */
+  reportFailure(): void {
+    this._state.set('offline');
+    this.check();
+  }
+
+  /** Runs when the connection comes back. Call it where `inject` is allowed. */
+  onReconnect(run: () => void): void {
+    let previous = untracked(this.state);
+    effect(() => {
+      const state = this.state();
+      if (state === 'verbonden' && previous === 'offline') untracked(run);
+      previous = state;
     });
   }
 

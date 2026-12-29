@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForServiceWorker } from './helpers';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -26,9 +27,7 @@ for (const status of [404, 502, 530]) {
       const url = `http://localhost:${(tunnel.address() as AddressInfo).port}/`;
       const page = await context.newPage();
       await page.goto(url);
-      await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-      await page.reload();
-      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      await waitForServiceWorker(page);
 
       down = true;
       await page.reload();
@@ -39,7 +38,7 @@ for (const status of [404, 502, 530]) {
       const reopened = await context.newPage();
       await reopened.waitForTimeout(500); // let the service worker process the failed check
       await reopened.goto(url);
-      await expect(reopened.getByRole('heading', { name: 'WaterPeijl' })).toBeVisible();
+      await expect(reopened.getByRole('link', { name: 'WaterPeijl' })).toBeVisible();
     } finally {
       tunnel.closeAllConnections();
       tunnel.close();

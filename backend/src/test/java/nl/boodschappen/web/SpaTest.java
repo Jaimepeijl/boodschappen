@@ -33,9 +33,15 @@ class SpaTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/api/bestaat-niet", "/actuator", "/actuator/env", "/oud-ABCD9999.js" })
+	@ValueSource(strings = { "/actuator", "/actuator/env", "/oud-ABCD9999.js" })
 	void unknownAddressesGive404(String uri) {
 		assertThat(mvc.get().uri(uri)).hasStatus(404);
+	}
+
+	/** Never the app itself, and without a login it does not even say whether the address exists. */
+	@Test
+	void unknownApiAddressAsksForALogin() {
+		assertThat(mvc.get().uri("/api/bestaat-niet")).hasStatus(401);
 	}
 
 	@Test

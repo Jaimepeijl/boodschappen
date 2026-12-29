@@ -1,0 +1,116 @@
+<h1>Huishouden</h1>
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+  <button type="button" (click)="load()">Opnieuw proberen</button>
+}
+@if (household(); as household) {
+  <section>
+    @if (isManager()) {
+      <label>
+        Naam
+        <input
+          #name
+          name="householdName"
+          maxlength="40"
+          [value]="household.name"
+          (change)="rename(name.value)"
+        />
+      </label>
+    } @else {
+      <h2>{{ household.name }}</h2>
+    }
+    <ul class="rows">
+      @for (member of household.members; track member.id) {
+        <li>
+          <span class="grow">
+            {{ member.displayName }}
+            @if (member.role === 'BEHEERDER') {
+              <small>beheerder</small>
+            }
+          </span>
+          @if (isManager() && member.id !== session.user()?.id) {
+            <button
+              type="button"
+              class="icon-button"
+              [attr.aria-label]="member.displayName + ' beheren'"
+              (click)="manage(member)"
+            >
+              <app-icon name="meer" />
+            </button>
+          }
+        </li>
+      }
+    </ul>
+    @if (isManager()) {
+      @if (newLink(); as path) {
+        <app-share-link
+          [path]="path"
+          explanation="Stuur deze link naar je gezinslid. Hij werkt één keer, 7 dagen lang."
+        />
+      }
+      <button type="button" class="primary" (click)="invite()">Uitnodigen</button>
+      @if (invitations().length) {
+        <h2>Open uitnodigingen</h2>
+        <ul class="rows">
+          @for (invitation of invitations(); track invitation.id) {
+            <li>
+              <span class="grow">Geldig tot {{ invitation.expiresAt | date: 'd MMMM' }}</span>
+              <button type="button" (click)="withdraw(invitation.id)">Intrekken</button>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </section>
+}
+@if (session.user(); as user) {
+  <app-install-card />
+  <section>
+    <h2>Je account</h2>
+    <p>Ingelogd als {{ user.displayName }} ({{ user.username }}).</p>
+    <details>
+      <summary>Wachtwoord veranderen</summary>
+      <form (submit)="changePassword($event)">
+        <label>
+          Huidig wachtwoord
+          <input name="current" type="password" autocomplete="current-password" required />
+        </label>
+        <label>
+          Nieuw wachtwoord, minstens 10 tekens
+          <input name="next" type="password" autocomplete="new-password" minlength="10" required />
+        </label>
+        @if (passwordError()) {
+          <p class="error" role="alert">{{ passwordError() }}</p>
+        }
+        <button>Wachtwoord opslaan</button>
+      </form>
+    </details>
+    <button type="button" (click)="logout()">Uitloggen</button>
+  </section>
+}
+@if (managed(); as member) {
+  <app-sheet [label]="member.displayName" (closed)="manage(null)">
+    @if (resetLink(); as path) {
+      <app-share-link
+        [path]="path"
+        [explanation]="
+          'Hiermee kiest ' +
+          member.displayName +
+          ' een nieuw wachtwoord. De link werkt één keer, 24 uur lang.'
+        "
+      />
+    } @else {
+      <button type="button" (click)="createResetLink(member)">Link voor nieuw wachtwoord</button>
+    }
+    @if (confirming()) {
+      <p>
+        {{ member.displayName }} kan daarna niet meer bij jullie lijsten. Gedeelde lijsten blijven
+        bestaan.
+      </p>
+      <button type="button" class="danger" (click)="remove(member)">Ja, verwijderen</button>
+    } @else {
+      <button type="button" (click)="confirming.set(true)">Verwijderen uit huishouden</button>
+    }
+  </app-sheet>
+}
+<app-toast />

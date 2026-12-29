@@ -1,0 +1,48 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TimeoutError } from 'rxjs';
+
+const MESSAGES: Record<string, string> = {
+  WRONG_CREDENTIALS: 'Naam of wachtwoord klopt niet.',
+  TOO_MANY_ATTEMPTS: 'Te vaak geprobeerd. Wacht een kwartier.',
+  CURRENT_PASSWORD_WRONG: 'Je huidige wachtwoord klopt niet.',
+  PASSWORD_INVALID: 'Kies een wachtwoord van minstens 10 en hoogstens 72 tekens.',
+  USERNAME_INVALID:
+    'Een gebruikersnaam heeft 3 tot 32 tekens: letters, cijfers, punten, streepjes of lage streepjes.',
+  USERNAME_TAKEN: 'Deze gebruikersnaam is al bezet. Kies een andere.',
+  DISPLAY_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
+  HOUSEHOLD_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
+  HAS_HOUSEHOLD: 'Je zit al in een ander huishouden.',
+  ALREADY_MEMBER: 'Je doet hier al aan mee.',
+  LAST_MANAGER: 'Een huishouden heeft altijd een beheerder nodig.',
+  NO_HOUSEHOLD: 'Hiervoor moet je in een huishouden zitten.',
+  LINK_USED:
+    'Deze link is al gebruikt. Heb je al een account? Log dan in. Vraag anders een nieuwe link.',
+  LINK_EXPIRED: 'Deze link is verlopen. Vraag een nieuwe.',
+  LINK_REVOKED: 'Deze link is ingetrokken. Vraag een nieuwe.',
+  LINK_UNKNOWN: 'Deze link klopt niet. Kopieer hem opnieuw of vraag een nieuwe.',
+  LIST_NAME_INVALID: 'Vul een naam in van hoogstens 60 tekens.',
+  NOT_ALLOWED: 'Je mag deze lijst alleen bekijken.',
+  ITEM_NAME_INVALID: 'Vul een naam in van hoogstens 100 tekens.',
+  ITEM_EXISTS: 'Dit product staat al op de lijst.',
+  ITEM_DELETED: 'Iemand anders heeft dit product verwijderd.',
+  QUANTITY_INVALID: 'De hoeveelheid mag hoogstens 50 tekens zijn.',
+  NOTE_INVALID: 'De notitie mag hoogstens 500 tekens zijn.',
+};
+
+/** Our own server explains every refusal with a code. */
+export function errorCode(error: unknown): string | undefined {
+  const code = error instanceof HttpErrorResponse ? error.error?.code : undefined;
+  return typeof code === 'string' && code ? code : undefined;
+}
+
+/** Also when the tunnel answers with its own page instead of our server. */
+export function isConnectionError(error: unknown): boolean {
+  if (error instanceof TimeoutError) return true;
+  if (!(error instanceof HttpErrorResponse) || errorCode(error)) return false;
+  return [0, 200, 404].includes(error.status) || error.status >= 502;
+}
+
+export function errorMessage(error: unknown): string {
+  if (isConnectionError(error)) return 'Geen verbinding. Probeer het zo nog eens.';
+  return MESSAGES[errorCode(error) ?? ''] ?? 'Er ging iets mis. Probeer het opnieuw.';
+}

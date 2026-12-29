@@ -1,0 +1,163 @@
+@if (list(); as list) {
+  <div class="title">
+    <h1>
+      <a routerLink="/lijsten" [attr.aria-label]="list.name + ', andere lijst kiezen'">
+        {{ list.name }}<span class="arrow" aria-hidden="true"></span>
+      </a>
+    </h1>
+    @if (list.role === 'EIGENAAR') {
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Lijst delen en instellen"
+        (click)="sharing.set(true)"
+      >
+        <app-icon name="delen" />
+      </button>
+    }
+  </div>
+  @if (store.unsent(); as count) {
+    <p class="notice">
+      @if (count === 1) {
+        1 wijziging wordt verstuurd zodra er weer verbinding is. Laat de app open.
+      } @else {
+        {{ count }} wijzigingen worden verstuurd zodra er weer verbinding is. Laat de app open.
+      }
+    </p>
+  }
+  @if (canEdit()) {
+    <form class="add" (submit)="add($event, field)">
+      <input
+        #field
+        name="name"
+        aria-label="Wat heb je nodig?"
+        placeholder="Wat heb je nodig?"
+        autocomplete="off"
+        autocapitalize="sentences"
+        enterkeyhint="done"
+        maxlength="100"
+      />
+      <button class="primary">Toevoegen</button>
+    </form>
+  } @else {
+    <p class="muted">Alleen bekijken</p>
+  }
+  <ul class="rows" data-testid="open">
+    @for (item of store.open(); track item.id) {
+      <li>
+        @if (canEdit()) {
+          <button
+            type="button"
+            class="item"
+            [attr.aria-label]="
+              item.name + (item.quantity ? ', ' + item.quantity : '') + ' afvinken'
+            "
+            (click)="store.check(item)"
+            (contextmenu)="showDetails($event, item.id)"
+          >
+            <span class="circle" aria-hidden="true"></span>
+            <ng-container [ngTemplateOutlet]="text" [ngTemplateOutletContext]="{ item }" />
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            [attr.aria-label]="'Details van ' + item.name"
+            (click)="showDetails(null, item.id)"
+          >
+            <app-icon name="meer" />
+          </button>
+        } @else {
+          <ng-container [ngTemplateOutlet]="text" [ngTemplateOutletContext]="{ item }" />
+        }
+      </li>
+    } @empty {
+      <li class="muted">{{ canEdit() ? 'Je lijst is leeg.' : 'De lijst is leeg.' }}</li>
+    }
+  </ul>
+  @if (store.bought().length) {
+    <details>
+      <summary>Recent gekocht</summary>
+      <ul class="rows bought">
+        @for (item of store.bought(); track item.id) {
+          <li>
+            @if (canEdit()) {
+              <button
+                type="button"
+                class="item"
+                [attr.aria-label]="item.name + ' weer op de lijst'"
+                (click)="store.restore(item)"
+              >
+                <span class="circle"><app-icon name="vink" /></span>
+                <span class="name">{{ item.name }}</span>
+              </button>
+            } @else {
+              <span class="name">{{ item.name }}</span>
+            }
+          </li>
+        }
+      </ul>
+    </details>
+  }
+  @if (details(); as item) {
+    <app-sheet [label]="item.name" (closed)="showDetails(null, null)">
+      <label>
+        Naam
+        <input
+          #name
+          name="itemName"
+          maxlength="100"
+          [value]="item.name"
+          (change)="
+            name.value.trim()
+              ? store.change(item, { name: name.value.trim() })
+              : (name.value = item.name)
+          "
+        />
+      </label>
+      <label>
+        Hoeveelheid
+        <input
+          #quantity
+          name="quantity"
+          maxlength="50"
+          placeholder="Bijvoorbeeld 2 pakken"
+          [value]="item.quantity ?? ''"
+          (change)="store.change(item, { quantity: quantity.value.trim() })"
+        />
+      </label>
+      <label>
+        Notitie
+        <input
+          #note
+          name="note"
+          maxlength="500"
+          [value]="item.note ?? ''"
+          (change)="store.change(item, { note: note.value.trim() })"
+        />
+      </label>
+      <button type="button" class="danger" (click)="store.remove(item)">Verwijderen</button>
+    </app-sheet>
+  }
+  @if (sharing()) {
+    <app-sheet label="Lijst delen en instellen" (closed)="sharing.set(false)">
+      <app-share-panel [list]="list" />
+    </app-sheet>
+  }
+} @else if (store.error()) {
+  <p class="error" role="alert">{{ store.error() }}</p>
+  <button type="button" (click)="store.load(id())">Opnieuw proberen</button>
+  <p><a routerLink="/lijsten">Alle lijsten</a></p>
+}
+<app-toast />
+
+<ng-template #text let-item="item">
+  <span class="text">
+    <span class="name">{{ item.name }}</span>
+    @if (item.quantity) {
+      <small>{{ item.quantity }}</small>
+    }
+    @if (item.note) {
+      <small class="note">{{ item.note }}</small>
+    }
+  </span>
+</ng-template>
