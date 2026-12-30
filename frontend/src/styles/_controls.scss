@@ -80,6 +80,11 @@ button {
     }
   }
 
+  &.wide {
+    width: 100%;
+    margin: 8px 0;
+  }
+
   &.danger {
     border-color: transparent;
     background: var(--color-maple);

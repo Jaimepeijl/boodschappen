@@ -8,14 +8,29 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../account/session.service';
 import { isoDate, midnight } from '../common/period';
 import { Toast } from '../common/toast';
-import { Entry, isAsleep, latest, nextSide, recentAmounts, today } from './baby.models';
+import {
+  bars,
+  days,
+  Entry,
+  isAsleep,
+  Kind,
+  KINDS,
+  latest,
+  newEntry,
+  nextSide,
+  recentAmounts,
+  today,
+} from './baby.models';
 import { babyScreen } from './baby-screen';
 import { BabyStore } from './baby.store';
-import { dayName, describe, summary, totals } from './baby.texts';
+import { clock, dayName, describe, summary } from './baby.texts';
+import { AddEntry } from './add-entry';
+import { atClock, STILL_TO_COME, timesProblem } from './entry-times';
 import { EntryDetails } from './entry-details';
 import { EntryRow } from './entry-row';
 
@@ -33,7 +48,7 @@ interface Just {
 /** One tap records what happened now; everything else is optional and can be done afterwards. */
 @Component({
   selector: 'app-baby',
-  imports: [EntryDetails, EntryRow, RouterLink, Toast],
+  imports: [AddEntry, EntryDetails, EntryRow, NgTemplateOutlet, RouterLink, Toast],
   templateUrl: './baby-page.html',
   styleUrl: './baby-page.scss',
 })
@@ -46,22 +61,44 @@ export class BabyPage {
   private readonly injector = inject(Injector);
   private lastTap = { button: '', at: 0 };
 
-  protected readonly feedings = [
-    { name: 'Links', full: 'Borst links', detail: 'LINKS' },
-    { name: 'Rechts', full: 'Borst rechts', detail: 'RECHTS' },
-    { name: 'Fles', full: 'Fles', detail: 'FLES' },
-  ] as const;
-  protected readonly nappies = [
-    { name: 'Nat', full: 'Luier nat', detail: 'NAT' },
-    { name: 'Vies', full: 'Luier vies', detail: 'VIES' },
-    { name: 'Allebei', full: 'Luier allebei', detail: 'ALLEBEI' },
-  ] as const;
-
   protected readonly now = babyScreen(() => this.store.entries());
   protected readonly summary = computed(() =>
-    summary(latest(this.store.entries(), this.now()), this.now()),
+    summary(
+      latest(this.store.entries(), this.now()),
+      today(this.store.entries(), this.now()),
+      this.now(),
+    ),
   );
-  protected readonly totals = computed(() => totals(today(this.store.entries(), this.now())));
+  private readonly today = computed(() => isoDate(this.now()));
+  /** The height of a bar for each of the last 7 days. Only another day or entry changes them. */
+  private readonly week = computed(() => {
+    const last = this.today();
+    const from = isoDate(midnight(last, -6));
+    const found = days(this.store.entries(), { from, to: null }, midnight(last));
+    const heights = (kind: Kind) => {
+      const values = bars(found, kind, from, last, midnight(last)).bars.map(
+        ({ value }) => value ?? 0,
+      );
+      return values.map((value) => (100 * value) / Math.max(...values, 1));
+    };
+    return { feedings: heights('feedings'), nappies: heights('nappies') };
+  });
+  /** Sleep has its own card, because its button depends on whether the baby is asleep. */
+  protected readonly cards = computed(() => [
+    {
+      ...this.summary().feeding,
+      key: 'voeding',
+      week: this.week().feedings,
+      buttons: KINDS.filter(({ type }) => type === 'VOEDING'),
+    },
+    {
+      ...this.summary().nappy,
+      key: 'luier',
+      week: this.week().nappies,
+      buttons: KINDS.filter(({ type }) => type === 'LUIER'),
+    },
+  ]);
+  protected readonly sleep = computed(() => ({ ...this.summary().sleep, key: 'slaap' }));
   protected readonly next = computed(() => nextSide(this.store.entries()));
   protected readonly sleeping = computed(() =>
     this.store.entries().filter((entry) => isAsleep(entry, this.now())),
@@ -76,6 +113,21 @@ export class BabyPage {
     if (entry?.detail !== 'FLES') return [];
     return recentAmounts(this.store.entries().filter(({ id }) => id !== entry.id));
   });
+  /** To correct what was just recorded, without opening a panel. */
+  protected readonly times = computed(() => {
+    const entry = this.recorded();
+    if (!entry) return [];
+    const { startedAt, endedAt } = entry;
+    const start = { field: 'startedAt' as const, value: clock(startedAt) };
+    if (entry.type !== 'SLAAP') return [{ ...start, name: 'Tijd' }];
+    const end = endedAt && { field: 'endedAt' as const, value: clock(endedAt), name: 'Einde' };
+    // Several sleeps that ended together each keep their own start.
+    const begin = this.just()!.ids.length === 1 && { ...start, name: 'Begin' };
+    return [begin, end].flatMap((time) => time || []);
+  });
+  protected readonly timeProblem = signal('');
+  protected readonly adding = signal(false);
+
   /** Today and yesterday; the rest is in the overview. What was just recorded is above them. */
   protected readonly days = computed(() => {
     const today = isoDate(this.now());
@@ -107,6 +159,12 @@ export class BabyPage {
     this.show({ ids: [entry.id], field: 'startedAt', at: Date.now() });
   }
 
+  /** Shown like any other, so it can be corrected or undone in the same way. */
+  protected addedLater(entry: Entry): void {
+    this.adding.set(false);
+    this.show({ ids: [entry.id], field: 'startedAt', at: Date.now() });
+  }
+
   /** One button, so nobody has to think about which of the two it should be. */
   protected sleepOrWake(): void {
     const sleeping = this.sleeping();
@@ -120,6 +178,7 @@ export class BabyPage {
 
   /** Whoever scrolled down must also see that the tap worked, or taps again. */
   private show(just: Just): void {
+    this.timeProblem.set('');
     this.just.set(just);
     afterNextRender(
       () => {
@@ -138,16 +197,7 @@ export class BabyPage {
   }
 
   private make(type: Entry['type'], detail: Entry['detail']): Entry {
-    return {
-      id: crypto.randomUUID(),
-      type,
-      detail,
-      amountMl: null,
-      note: null,
-      startedAt: new Date().toISOString(),
-      endedAt: null,
-      by: this.session.user()?.displayName ?? '',
-    };
+    return newEntry(type, detail, this.session.user()?.displayName ?? '');
   }
 
   private justRecorded(): Entry[] {
@@ -155,7 +205,24 @@ export class BabyPage {
     return this.store.entries().filter(({ id }) => ids.includes(id));
   }
 
+  /** Nothing is saved as long as the time is not possible; the field keeps what was typed. */
+  protected changeTime(field: Just['field'], value: string): void {
+    const changed = this.justRecorded().map((entry) => ({
+      entry,
+      time: value ? atClock(value, entry[field] ?? entry.startedAt) : null,
+    }));
+    const problemOf = ({ entry, time }: (typeof changed)[number]) => {
+      if (!time) return value ? STILL_TO_COME : 'Vul een tijd in.';
+      const changed = { ...entry, [field]: time };
+      return timesProblem(changed.startedAt, changed.endedAt, true);
+    };
+    this.timeProblem.set(changed.map(problemOf).find(Boolean) ?? '');
+    if (this.timeProblem()) return;
+    for (const { entry, time } of changed) this.store.change(entry, { [field]: time });
+  }
+
   protected earlier(minutes: number): void {
+    this.timeProblem.set('');
     const field = this.just()?.field ?? 'startedAt';
     for (const entry of this.justRecorded()) {
       const current = entry[field];

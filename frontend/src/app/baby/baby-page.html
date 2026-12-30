@@ -1,67 +1,69 @@
 @if (store.baby(); as baby) {
-  <h1>{{ baby.name }}</h1>
-  @if (store.entries().length) {
-    <dl>
-      @for (line of summary(); track line.name) {
-        <div>
-          <dt>{{ line.name }}</dt>
-          <dd>{{ line.value }}</dd>
-        </div>
-      }
-    </dl>
-    @if (totals(); as totals) {
-      <p class="muted">Vandaag: {{ totals }}</p>
+  <div class="title">
+    <h1>{{ baby.name }}</h1>
+    @if (!store.entries().length) {
+      <span class="muted">Nog niets bijgehouden</span>
     }
-  } @else {
-    <p>Nog niets bijgehouden</p>
-  }
+  </div>
 
+  <ng-template #head let-card>
+    <a routerLink="/baby/overzicht" [queryParams]="{ soort: card.key }">
+      <span class="text">
+        <h2>
+          <span [id]="card.key ?? 'overig'">{{ card.name }}</span>&ngsp;
+          <span>{{ card.last }}</span>
+        </h2>
+        <small>{{ card.more }}</small>
+      </span>
+      @if (card.week) {
+        <span class="week" aria-hidden="true">
+          @for (height of card.week; track $index) {
+            <span [style.height.%]="height"></span>
+          }
+        </span>
+      }
+      <span class="arrow" aria-hidden="true"></span>
+    </a>
+  </ng-template>
   <section class="record" aria-label="Bijhouden">
-    <div role="group" aria-labelledby="voeding">
-      <h2 id="voeding">Voeding</h2>
-      <div class="buttons">
-        @for (feeding of feedings; track feeding.detail) {
-          <button
-            type="button"
-            [attr.aria-label]="feeding.full + (feeding.detail === next() ? ', volgende' : '')"
-            (click)="record('VOEDING', feeding.detail)"
-          >
-            {{ feeding.name }}
-            @if (feeding.detail === next()) {
-              <small>volgende</small>
-            }
-          </button>
-        }
+    @for (card of cards(); track card.key) {
+      <div class="card" role="group" [attr.aria-labelledby]="card.key">
+        <ng-container *ngTemplateOutlet="head; context: { $implicit: card }" />
+        <div class="buttons">
+          @for (button of card.buttons; track button.detail) {
+            <button
+              type="button"
+              [attr.aria-label]="button.name + (button.detail === next() ? ', volgende' : '')"
+              (click)="record(button.type, button.detail)"
+            >
+              {{ button.short }}
+              @if (button.detail === next()) {
+                <small>volgende</small>
+              }
+            </button>
+          }
+        </div>
       </div>
-    </div>
-    <div role="group" aria-labelledby="luier">
-      <h2 id="luier">Luier</h2>
-      <div class="buttons">
-        @for (nappy of nappies; track nappy.detail) {
-          <button
-            type="button"
-            [attr.aria-label]="nappy.full"
-            (click)="record('LUIER', nappy.detail)"
-          >
-            {{ nappy.name }}
-          </button>
-        }
-      </div>
-    </div>
+    }
     <div class="pair">
-      <div class="wide" role="group" aria-labelledby="slaap">
-        <h2 id="slaap">Slaap</h2>
+      <div class="card" role="group" aria-labelledby="slaap">
+        <ng-container *ngTemplateOutlet="head; context: { $implicit: sleep() }" />
         <div class="buttons">
           <button type="button" (click)="sleepOrWake()">
             {{ sleeping().length ? 'Wakker' : 'Slaapt' }}
           </button>
         </div>
       </div>
-      <div role="group" aria-labelledby="notitie">
-        <h2 id="notitie">Notitie</h2>
+      <div class="card" role="group" aria-labelledby="overig">
+        <ng-container
+          *ngTemplateOutlet="
+            head;
+            context: { $implicit: { name: 'Overig', more: 'Alles bekijken' } }
+          "
+        />
         <div class="buttons">
           <button type="button" aria-label="Notitie schrijven" (click)="writeNote()">
-            Schrijven
+            Notitie
           </button>
         </div>
       </div>
@@ -86,13 +88,30 @@
             {{ amount }} ml
           </button>
         }
+        @for (time of times(); track time.field) {
+          <label>
+            {{ time.name }}
+            <input
+              #clock
+              type="time"
+              [name]="'just-' + time.field"
+              [value]="time.value"
+              (change)="changeTime(time.field, clock.value)"
+            />
+          </label>
+        }
+        <button type="button" (click)="undo()">Ongedaan maken</button>
         <button type="button" (click)="earlier(5)">5 min eerder</button>
         <button type="button" (click)="earlier(15)">15 min eerder</button>
         <button type="button" (click)="open(entry.id, true)">Notitie</button>
-        <button type="button" (click)="undo()">Ongedaan maken</button>
       </div>
+      @if (timeProblem()) {
+        <p class="error" role="alert">{{ timeProblem() }}</p>
+      }
     </section>
   }
+
+  <button type="button" class="wide" (click)="adding.set(true)">Achteraf toevoegen</button>
 
   @for (day of days(); track day.name) {
     <h2>{{ day.name }}</h2>
@@ -112,6 +131,9 @@
       [writing]="details.writing"
       (closed)="closeDetails()"
     />
+  }
+  @if (adding()) {
+    <app-add-entry (added)="addedLater($event)" (closed)="adding.set(false)" />
   }
 }
 <app-toast />

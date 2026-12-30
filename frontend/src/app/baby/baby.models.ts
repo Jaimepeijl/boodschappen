@@ -20,6 +20,42 @@ export interface Entry {
   by: string;
 }
 
+/** Everything with a button, in the order of the screen. */
+export const KINDS: {
+  name: string;
+  /** Under a heading that already says the rest. */
+  short: string;
+  type: Entry['type'];
+  detail: Entry['detail'];
+}[] = [
+  { name: 'Borst links', short: 'Links', type: 'VOEDING', detail: 'LINKS' },
+  { name: 'Borst rechts', short: 'Rechts', type: 'VOEDING', detail: 'RECHTS' },
+  { name: 'Fles', short: 'Fles', type: 'VOEDING', detail: 'FLES' },
+  { name: 'Luier nat', short: 'Nat', type: 'LUIER', detail: 'NAT' },
+  { name: 'Luier vies', short: 'Vies', type: 'LUIER', detail: 'VIES' },
+  { name: 'Luier allebei', short: 'Allebei', type: 'LUIER', detail: 'ALLEBEI' },
+  { name: 'Slaap', short: 'Slaap', type: 'SLAAP', detail: null },
+];
+
+/** Something that starts now. */
+export const newEntry = (type: Entry['type'], detail: Entry['detail'], by: string): Entry => ({
+  id: crypto.randomUUID(),
+  type,
+  detail,
+  amountMl: null,
+  note: null,
+  startedAt: new Date().toISOString(),
+  endedAt: null,
+  by,
+});
+
+/** The message for an amount in ml that is not possible. Empty is fine. */
+export function amountProblem(amount = ''): string {
+  const ml = Number(amount);
+  const isPossible = !amount || (Number.isInteger(ml) && ml >= 1 && ml <= 500);
+  return isPossible ? '' : 'Vul een getal in van 1 tot en met 500.';
+}
+
 export type EntryFields = Partial<Omit<Entry, 'id' | 'by'>>;
 /** Only the fields that change. */
 export type Changes = EntryFields & { deleted?: boolean };
@@ -53,14 +89,20 @@ export interface Totals {
   nappies: number;
   sleepMs: number;
 }
+export type Kind = keyof Totals;
 
 export interface Day extends Totals {
   /** yyyy-mm-dd */
   date: string;
+  /** The part of the sleep between the hours of `DAYTIME`. */
+  daytimeMs: number;
   /** Somebody forgot "Wakker", so part of the sleep on this day is missing. */
   sleepUnknown: boolean;
   entries: Entry[];
 }
+
+/** From and until which hour it is day. */
+export const DAYTIME = [7, 19];
 
 export interface Average {
   value: number;
@@ -70,19 +112,21 @@ export interface Average {
 export type Averages = Partial<Record<keyof Totals, Average>>;
 
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 const SAME_FEEDING_MS = 30 * MINUTE_MS;
 /** Somebody then forgot "Wakker", so nobody knows how long the sleep was. */
 const LONGEST_SLEEP_MS = 14 * 60 * MINUTE_MS;
 /** The phone keeps this much. */
-export const KEPT_MS = 14 * 24 * 60 * MINUTE_MS;
+export const KEPT_MS = 14 * DAY_MS;
 
-const start = (entry: Entry) => Date.parse(entry.startedAt);
-const end = (entry: Entry) => Date.parse(entry.endedAt!);
+type Times = Pick<Entry, 'startedAt' | 'endedAt'>;
+const start = (entry: Times) => Date.parse(entry.startedAt);
+const end = (entry: Times) => Date.parse(entry.endedAt!);
 
 export const newestFirst = (a: Entry, b: Entry) => start(b) - start(a) || a.id.localeCompare(b.id);
 
 /** Whether this phone keeps the entry, by the same rule as the server. */
-export const isRecent = (entry: Entry, now: Date) =>
+export const isRecent = (entry: Times, now: Date) =>
   (entry.endedAt ? end(entry) : start(entry)) >= now.getTime() - KEPT_MS;
 
 export const isAsleep = (entry: Entry, now: Date) =>
@@ -156,8 +200,9 @@ export function isIn(dates: Dates): (entry: Entry) => boolean {
     start(entry) < to && (start(entry) >= from || (!!entry.endedAt && end(entry) > from));
 }
 
-/** Newest first, without the days on which nothing happened. */
-export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
+/** Only what falls in the period, newest first, without the days on which nothing happened. */
+export function days(all: Entry[], dates: Dates, now: Date): Day[] {
+  const entries = all.filter(isIn(dates));
   const found = new Map<string, Day>();
   const dayOf = (time: number) => {
     const own = isoDate(new Date(time));
@@ -165,7 +210,15 @@ export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
     const date = dates.from && own < dates.from ? dates.from : own;
     let day = found.get(date);
     if (!day) {
-      day = { date, feedings: 0, nappies: 0, sleepMs: 0, sleepUnknown: false, entries: [] };
+      day = {
+        date,
+        feedings: 0,
+        nappies: 0,
+        sleepMs: 0,
+        daytimeMs: 0,
+        sleepUnknown: false,
+        entries: [],
+      };
       found.set(date, day);
     }
     return day;
@@ -182,7 +235,10 @@ export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
     const until = Math.min(to, last);
     for (let time = Math.max(from, first); time < until;) {
       const next = Math.min(midnight(isoDate(new Date(time)), 1).getTime(), until);
-      dayOf(time).sleepMs += next - time;
+      const day = dayOf(time);
+      const [morning, evening] = DAYTIME.map((hour) => new Date(time).setHours(hour, 0, 0, 0));
+      day.sleepMs += next - time;
+      day.daytimeMs += Math.max(0, Math.min(next, evening) - Math.max(time, morning));
       time = next;
     }
   }
@@ -199,13 +255,14 @@ export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
   return [...found.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** Whether a day counts in the average: today is not over yet, and nothing means forgotten. */
+const isCounted = (kind: Kind, now: Date) => (day: Day) =>
+  day.date !== isoDate(now) && !(kind === 'sleepMs' && day.sleepUnknown) && day[kind] > 0;
+
 /** Per kind over the days on which it was recorded: a forgotten day is not a day without. */
 export function averages(days: Day[], now: Date): Averages {
-  const today = isoDate(now);
   const average = (kind: keyof Totals): Average | undefined => {
-    const values = days
-      .filter(({ date, sleepUnknown }) => date !== today && !(kind === 'sleepMs' && sleepUnknown))
-      .flatMap((day) => day[kind] || []);
+    const values = days.filter(isCounted(kind, now)).map((day) => day[kind]);
     if (!values.length) return undefined;
     return { value: values.reduce((a, b) => a + b) / values.length, days: values.length };
   };
@@ -214,6 +271,91 @@ export function averages(days: Day[], now: Date): Averages {
     nappies: average('nappies'),
     sleepMs: average('sleepMs'),
   };
+}
+
+export const TYPES = { feedings: 'VOEDING', nappies: 'LUIER', sleepMs: 'SLAAP' } as const;
+
+/** Only one kind of what happened, without the days on which it did not. */
+export function onlyKind(days: Day[], kind: Kind): Day[] {
+  return days
+    .map((day) => ({
+      ...day,
+      feedings: 0,
+      nappies: 0,
+      sleepMs: 0,
+      [kind]: day[kind],
+      entries: day.entries.filter(({ type }) => type === TYPES[kind]),
+    }))
+    .filter((day) => day[kind] || day.entries.length);
+}
+
+export type Unit = 'dag' | 'week' | 'maand' | 'jaar';
+export interface Bar {
+  /** yyyy-mm-dd */
+  from: string;
+  /** Of that day, or the average per day. Null when nothing is known. */
+  value: number | null;
+  isToday: boolean;
+}
+
+/** At most 14 bars next to each other stay readable on a phone. */
+const MOST_BARS = 14;
+
+/** The first day of every bar. */
+function barStarts(from: string, last: string): [Unit, string[]] {
+  const starts = (count: number, start: (i: number) => string) =>
+    Array.from({ length: Math.max(0, count) }, (_, i) => start(i));
+  const length = Math.round((midnight(last).getTime() - midnight(from).getTime()) / DAY_MS) + 1;
+  if (length <= MOST_BARS) return ['dag', starts(length, (i) => isoDate(midnight(from, i)))];
+  const weeks = Math.ceil(length / 7);
+  if (weeks <= MOST_BARS) return ['week', starts(weeks, (i) => isoDate(midnight(from, 7 * i)))];
+  const [year, month] = from.split('-').map(Number);
+  const [lastYear, lastMonth] = last.split('-').map(Number);
+  const months = (lastYear - year) * 12 + lastMonth - month + 1;
+  if (months <= MOST_BARS) {
+    return ['maand', starts(months, (i) => isoDate(new Date(year, month - 1 + i, 1)))];
+  }
+  return ['jaar', starts(lastYear - year + 1, (i) => `${year + i}-01-01`)];
+}
+
+/** From the first until the last day, also the days on which nothing was recorded. */
+export function bars(
+  days: Day[],
+  kind: Kind,
+  from: string,
+  to: string,
+  now: Date,
+): { unit: Unit; bars: Bar[] } {
+  const today = isoDate(now);
+  const [unit, starts] = barStarts(from, to > today ? today : to);
+  return {
+    unit,
+    bars: starts.map((start, i) => {
+      const within = days.filter(({ date }) => date >= start && !(date >= starts[i + 1]));
+      const value =
+        unit === 'dag' ? within[0]?.[kind] || null : (averages(within, now)[kind]?.value ?? null);
+      return { from: start, value, isToday: unit === 'dag' && start === today };
+    }),
+  };
+}
+
+/** What a kind was made up of. Sleep is an average per day, by the same days as its average. */
+export function parts(days: Day[], kind: Kind, now: Date): { name: string; value: number }[] {
+  if (kind === 'sleepMs') {
+    const whole = days.filter(isCounted(kind, now));
+    if (!whole.length) return [];
+    const average = (of: (day: Day) => number) =>
+      whole.reduce((total, day) => total + of(day), 0) / whole.length;
+    return [
+      { name: 'Overdag', value: average((day) => day.daytimeMs) },
+      { name: 'Nacht', value: average((day) => day.sleepMs - day.daytimeMs) },
+    ];
+  }
+  const entries = days.flatMap((day) => day.entries);
+  return KINDS.filter(({ type }) => type === TYPES[kind]).map(({ short, detail }) => ({
+    name: short,
+    value: entries.filter((entry) => entry.detail === detail).length,
+  }));
 }
 
 /** The breast that was not last. */

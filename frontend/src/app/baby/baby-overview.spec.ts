@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
 import { anEntry, EMMA, JAIME, plain, TestApp } from '../testing';
-import { averages, days, Entry } from './baby.models';
+import { averages, bars, days, Entry, parts } from './baby.models';
 import { BabyStore } from './baby.store';
 
 const MINUTE = 60_000;
@@ -141,7 +141,136 @@ describe('Dagen en gemiddelden', () => {
   });
 });
 
+describe('Staven', () => {
+  const now = new Date(NOW);
+  const all = { from: null, to: null };
+  const starts = (from: string, to: string) => {
+    const found = bars([], 'nappies', from, to, now);
+    return [found.unit, found.bars.length, found.bars[0].from, found.bars.at(-1)!.from];
+  };
+
+  it('past de staven aan de lengte van de periode aan', () => {
+    expect(starts('2027-01-07', '2027-01-20')).toEqual(['dag', 14, '2027-01-07', '2027-01-20']);
+    expect(starts('2027-01-06', '2027-01-20')).toEqual(['week', 3, '2027-01-06', '2027-01-20']);
+    expect(starts('2026-10-20', '2027-01-20')).toEqual(['week', 14, '2026-10-20', '2027-01-19']);
+    expect(starts('2026-01-20', '2027-01-20')).toEqual(['maand', 13, '2026-01-01', '2027-01-01']);
+    expect(starts('2025-06-01', '2027-01-20')).toEqual(['jaar', 3, '2025-01-01', '2027-01-01']);
+    // The days that still have to come have no bar.
+    expect(starts('2027-01-18', '2027-02-20')).toEqual(['dag', 3, '2027-01-18', '2027-01-20']);
+    // With a clock change in between.
+    expect(bars([], 'nappies', '2026-03-23', '2026-04-05', now).bars.length).toBe(14);
+  });
+
+  it('toont per week het gemiddelde van de dagen waarop iets is bijgehouden', () => {
+    const entries = [
+      nappy('a', '2027-01-01T08:00'),
+      nappy('b', '2027-01-01T10:00'),
+      nappy('c', '2027-01-01T12:00'),
+      nappy('d', '2027-01-03T12:00'),
+      nappy('e', '2027-01-20T12:00'),
+    ];
+    const found = bars(days(entries, all, now), 'nappies', '2027-01-01', '2027-01-20', now);
+    // Today is not over yet.
+    expect(found.bars.map(({ value }) => value)).toEqual([2, null, null]);
+  });
+
+  it('verdeelt slaap over overdag en nacht', () => {
+    const entries = [
+      sleep('a', '2027-01-18T18:00', '2027-01-19T08:00'),
+      sleep('b', '2027-01-19T12:00', '2027-01-19T14:00'),
+      sleep('c', '2027-01-20T08:00', '2027-01-20T12:00'),
+    ];
+    expect(
+      parts(days(entries, all, now), 'sleepMs', now).map(({ name, value }) => [
+        name,
+        value / MINUTE,
+      ]),
+    ).toEqual([
+      ['Overdag', 120],
+      ['Nacht', 360],
+    ]);
+  });
+});
+
 describe('Overzicht', () => {
+  const pressed = (app: TestApp) =>
+    app.page.querySelector('[aria-label="Soort"] [aria-pressed="true"]')?.textContent?.trim();
+  const chart = (app: TestApp) =>
+    [...app.page.querySelectorAll('app-baby-chart li .hidden-text')].map(plain);
+
+  it('toont vanaf een kaart alleen die soort, met een grafiek en de verdeling', async () => {
+    const app = await open(
+      [
+        feeding('a', '2027-01-20T08:00'),
+        feeding('b', '2027-01-19T08:00'),
+        feeding('c', '2027-01-19T12:00'),
+        nappy('d', '2027-01-19T09:00', { note: 'Rood' }),
+        nappy('e', '2027-01-18T09:00'),
+      ],
+      '/baby',
+    );
+    app.page.querySelector<HTMLElement>('.card a')!.click();
+    await app.settle();
+    await app.settle();
+    expect(url()).toBe('/baby/overzicht?soort=voeding');
+    expect(pressed(app)).toBe('Voeding');
+    expect(shownDays(app)).toEqual(['wo 20 jan 1 voeding', 'di 19 jan 2 voedingen']);
+    expect(notes(app)).toEqual([]);
+    expect(chart(app).length).toBe(14);
+    expect(chart(app).slice(-3)).toEqual([
+      'ma 18 jan: niets bijgehouden',
+      'di 19 jan: 2',
+      'wo 20 jan: 1',
+    ]);
+    expect([...app.page.querySelectorAll('app-baby-chart dl div')].map(plain)).toEqual([
+      'Links3×',
+      'Rechts0×',
+      'Fles0×',
+    ]);
+    await app.click('Alles');
+    expect(url()).toBe('/baby/overzicht');
+    expect(shownDays(app).length).toBe(3);
+    expect(app.page.querySelector('app-baby-chart')).toBeNull();
+  });
+
+  it('volgt in de grafiek de gekozen periode, ook met eigen datums', async () => {
+    const app = await open([nappy('a', '2027-01-19T08:00')], '/baby/overzicht?soort=luier');
+    await app.click('1W (1 week)');
+    expect(chart(app).length).toBe(7);
+    await app.click('1M (1 maand)');
+    asked(app).flush([nappy('oud', '2026-12-31T08:00')]);
+    await app.settle();
+    expect(chart(app)).toEqual([
+      'week vanaf 20 dec 2026: niets bijgehouden',
+      'week vanaf 27 dec 2026: 1',
+      'week vanaf 3 jan: niets bijgehouden',
+      'week vanaf 10 jan: niets bijgehouden',
+      'week vanaf 17 jan: niets bijgehouden',
+    ]);
+    await app.click('Aangepast');
+    await type(app, 'from', '2027-01-18');
+    await type(app, 'to', '2027-01-19');
+    app.input('from').form!.requestSubmit();
+    await app.settle();
+    expect(chart(app)).toEqual(['ma 18 jan: niets bijgehouden', 'di 19 jan: 1']);
+  });
+
+  it('voegt ook iets van langer geleden toe', async () => {
+    const app = await open([], '/baby/overzicht?soort=slaap');
+    await app.click('Achteraf toevoegen');
+    // The only kind of sleep there is, so it is already chosen.
+    await type(app, 'startedAt', '2026-12-01T13:00');
+    await type(app, 'endedAt', '2026-12-01T14:30');
+    await app.click('Toevoegen');
+    expect(store().pending()[0].entry).toMatchObject({
+      type: 'SLAAP',
+      startedAt: at('2026-12-01T13:00'),
+      endedAt: at('2026-12-01T14:30'),
+    });
+    // Not in the period on the screen, but the message says that it worked.
+    expect(app.text).toContain('Slaap tot 14:30, 1 u 30 toegevoegd');
+  });
+
   it('begint met twee weken uit de telefoon, nieuwste dag eerst en dicht', async () => {
     const app = await open([
       nappy('a', '2027-01-20T08:00'),

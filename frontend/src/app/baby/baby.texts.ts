@@ -1,5 +1,5 @@
 import { midnight } from '../common/period';
-import { Averages, Entry, isAsleep, Latest, Totals } from './baby.models';
+import { Averages, Entry, isAsleep, Kind, Latest, Totals, Unit } from './baby.models';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -12,9 +12,9 @@ const DETAILS: Record<NonNullable<Entry['detail']>, string> = {
   LINKS: 'Borst links',
   RECHTS: 'Borst rechts',
   FLES: 'Fles',
-  NAT: 'Luier, nat',
-  VIES: 'Luier, vies',
-  ALLEBEI: 'Luier, nat en vies',
+  NAT: 'nat',
+  VIES: 'vies',
+  ALLEBEI: 'nat en vies',
 };
 
 export const clock = (time: string) => CLOCK.format(new Date(time));
@@ -62,21 +62,35 @@ export function describe(entry: Entry, now: Date): string {
     return isAsleep(entry, now) ? 'Slaapt' : 'Slaap, einde onbekend';
   }
   const text = DETAILS[entry.detail!];
+  if (entry.type === 'LUIER') return `Luier, ${text}`;
   return entry.amountMl ? `${text}, ${entry.amountMl} ml` : text;
 }
 
-/** The lines at the top of the screen: what it is about, and what is known. */
-export function summary({ feeding, nappy, asleep, lastSleep }: Latest, now: Date) {
-  const lines: { name: string; value: string }[] = [];
-  const lowerFirst = (text: string) => text[0].toLowerCase() + text.slice(1);
-  if (feeding) {
-    const value = `${ago(feeding.startedAt, now)} · ${lowerFirst(describe(feeding, now))}`;
-    lines.push({ name: 'Voeding', value });
-  }
-  if (nappy) lines.push({ name: 'Luier', value: ago(nappy.startedAt, now) });
-  if (asleep) lines.push({ name: 'Slaapt', value: since(asleep.startedAt, now) });
-  else if (lastSleep) lines.push({ name: 'Wakker', value: since(lastSleep.endedAt!, now) });
-  return lines;
+/** What the cards say: how long ago it was, what it was, and how the day is going. */
+export function summary(
+  { feeding, nappy, asleep, lastSleep }: Latest,
+  { feedings, nappies, sleepMs }: Totals,
+  now: Date,
+) {
+  const line = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ');
+  const upperFirst = (text: string) => text[0].toUpperCase() + text.slice(1);
+  return {
+    feeding: {
+      name: 'Voeding',
+      last: feeding ? ago(feeding.startedAt, now) : '',
+      more: line(feeding && describe(feeding, now), !!feedings && `vandaag ${feedings}`),
+    },
+    nappy: {
+      name: 'Luier',
+      last: nappy ? ago(nappy.startedAt, now) : '',
+      more: line(nappy && upperFirst(DETAILS[nappy.detail!]), !!nappies && `vandaag ${nappies}`),
+    },
+    sleep: {
+      name: asleep ? 'Slaapt' : lastSleep ? 'Wakker' : 'Slaap',
+      last: asleep ? since(asleep.startedAt, now) : lastSleep ? since(lastSleep.endedAt!, now) : '',
+      more: sleepMs >= MINUTE_MS ? `vandaag ${duration(sleepMs)}` : '',
+    },
+  };
 }
 
 /** Leaves out what was not recorded, because nobody knows whether it did not happen. */
@@ -120,4 +134,35 @@ export function averageLines(averages: Averages): { text: string; days: string }
     text,
     days: differ ? `${days} ${days === 1 ? 'dag' : 'dagen'}` : '',
   }));
+}
+
+const WEEKDAY = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' });
+const MONTH = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric' });
+const MONTH_LETTER = new Intl.DateTimeFormat('nl-NL', { month: 'narrow' });
+
+/** What fits below a bar. Dates of weeks do not, so only the first and last have one. */
+export function barLabel(from: string, unit: Unit, isEnd: boolean): string {
+  const day = midnight(from);
+  if (unit === 'dag') return WEEKDAY.format(day);
+  if (unit === 'maand') return MONTH_LETTER.format(day);
+  if (unit === 'jaar') return from.slice(0, 4);
+  return isEnd ? `${day.getDate()}/${day.getMonth() + 1}` : '\u00a0';
+}
+
+export function barName(from: string, unit: Unit, now: Date): string {
+  if (unit === 'jaar') return from.slice(0, 4);
+  if (unit === 'maand') return MONTH.format(midnight(from));
+  return unit === 'week' ? `week vanaf ${shortDate(from, now)}` : shortDay(from, now);
+}
+
+/** Above a bar there is only room for a number. */
+export function barValue(value: number | null, kind: Kind): string {
+  if (!value) return '\u00a0';
+  const rounded = Math.round(kind === 'sleepMs' ? value / HOUR_MS : value);
+  return rounded ? String(rounded) : '<1';
+}
+
+export function partValue(value: number, kind: Kind): string {
+  if (!value) return 'niets bijgehouden';
+  return kind === 'sleepMs' ? duration(value) : String(Math.round(value));
 }

@@ -3,6 +3,13 @@
     <span class="arrow back" aria-hidden="true"></span>Overzicht
   </a>
 </h1>
+<div class="choices" role="group" aria-label="Soort">
+  @for (one of choices; track one.name) {
+    <button type="button" [attr.aria-pressed]="one === chosen()" (click)="choose(one)">
+      {{ one.name }}
+    </button>
+  }
+</div>
 <app-period-choice
   #choice
   storageKey="baby-periode"
@@ -26,6 +33,12 @@
       }
     </section>
   }
+  @if (chosen().kind; as kind) {
+    @if (days.length) {
+      <app-baby-chart [days]="days" [kind]="kind" [shown]="shown()" [now]="now()" />
+    }
+  }
+  <button type="button" class="wide" (click)="adding.set(true)">Achteraf toevoegen</button>
   @for (day of days; track day.date) {
     @let isOpen = openDays().has(day.date);
     <section class="day">
@@ -73,5 +86,13 @@
 
 @if (details(); as entry) {
   <app-entry-details [entry]="entry" [anyTime]="true" (closed)="close()" />
+}
+@if (adding()) {
+  <app-add-entry
+    [type]="type()"
+    [anyTime]="true"
+    (added)="added($event)"
+    (closed)="adding.set(false)"
+  />
 }
 <app-toast />

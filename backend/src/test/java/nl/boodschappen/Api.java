@@ -66,6 +66,11 @@ public class Api {
 		return send("DELETE", path, null);
 	}
 
+	/** Makes an account, or uses a link in another way, and is logged in afterwards. */
+	public Response acceptLink(String path, Object input) {
+		return post("/api/links/" + path.substring("/welkom/".length()) + "/accept", input);
+	}
+
 	/** Opens the live connection. Close it at the end of the test. */
 	public EventStream events() {
 		try {

@@ -47,7 +47,7 @@ public abstract class ApiTest {
 	protected Api manager(String username) {
 		String path = startupLinks.firstAccountPath().orElseThrow();
 		Api api = browser();
-		assertThat(api.post("/api/links/" + token(path) + "/accept", account(username, "Familie")).status()).isEqualTo(200);
+		assertThat(api.acceptLink(path, account(username, "Familie")).status()).isEqualTo(200);
 		return api;
 	}
 
@@ -70,7 +70,7 @@ public abstract class ApiTest {
 
 	protected Api join(String path, String username) {
 		Api api = browser();
-		assertThat(api.post("/api/links/" + token(path) + "/accept", account(username, null)).status()).isEqualTo(200);
+		assertThat(api.acceptLink(path, account(username, null)).status()).isEqualTo(200);
 		return api;
 	}
 

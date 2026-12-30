@@ -53,6 +53,11 @@ const onServer = async (page: Page): Promise<Entry[]> =>
 const kinds = async (page: Page) =>
   (await onServer(page)).map(({ type, detail }) => detail ?? type).sort();
 
+const two = (value: number) => String(value).padStart(2, "0");
+/** yyyy-mm-dd in the time zone of the phone. */
+const localDate = (time: Date) =>
+  `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())}`;
+
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 test("beide ouders zien wat er is bijgehouden", async ({ page, browser }) => {
@@ -193,13 +198,17 @@ test("niets ligt over elkaar en alles is groot genoeg", async ({ page }) => {
   const wake = await box(button(page, "Slaapt"));
   const baby = await box(half(page, "Baby"));
   expect(baby.height).toBeGreaterThanOrEqual(48);
-  expect(baby.y - (wake.y + wake.height)).toBeGreaterThanOrEqual(16);
   expect(baby.y + baby.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 
-  // The last row can be scrolled clear of the buttons.
+  // Side by side, and equally wide.
+  const note = await box(button(page, "Notitie schrijven"));
+  expect(note.y).toBeCloseTo(wake.y, 0);
+  expect(note.width).toBeCloseTo(wake.width, 0);
+
+  // The last row can be scrolled clear of the bar.
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   const last = await box(rows(page).last());
-  expect(last.y + last.height).toBeLessThanOrEqual((await box(record)).y);
+  expect(last.y + last.height).toBeLessThanOrEqual(baby.y);
 
   await rows(page).last().tap();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -209,7 +218,7 @@ test("niets ligt over elkaar en alles is groot genoeg", async ({ page }) => {
   const toast = page.locator(".toast");
   await expect(toast).toBeVisible();
   const message = await box(toast);
-  expect(message.y + message.height).toBeLessThanOrEqual((await box(record)).y);
+  expect(message.y + message.height).toBeLessThanOrEqual(baby.y);
   await toast.getByRole("button", { name: "Ongedaan maken" }).tap();
   await expect(rows(page)).toHaveCount(5);
 });
@@ -222,8 +231,9 @@ test("met weinig hoogte blijft alleen de wisselknop staan", async ({
   await page.setViewportSize({ width: 640, height: 360 });
   const position = (selector: string) =>
     page.locator(selector).evaluate((e) => getComputedStyle(e).position);
-  expect(await position(".record")).toBe("static");
   expect(await position("app-part-bar")).toBe("fixed");
+  await button(page, "Luier nat").tap();
+  expect(await position(".recorded")).toBe("static");
   await button(page, "Notitie schrijven").scrollIntoViewIfNeeded();
   await button(page, "Notitie schrijven").tap();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -242,35 +252,69 @@ test("met heel grote tekst blijft alles bereikbaar", async ({
   await (
     await context.newCDPSession(page)
   ).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
-  await expect(page.locator(".record")).toHaveCSS("position", "static");
   await button(page, "Slaapt").tap();
+  await expect(page.locator(".recorded")).toHaveCSS("position", "static");
   await expect(button(page, "Wakker")).toBeVisible();
+  await expectGoodPage(page);
+  await page.waitForTimeout(2_100); // sooner counts as a double tap
+  await button(page, "Wakker").tap();
+  await expect(page.getByLabel("Einde")).toBeVisible();
+  await expectGoodPage(page);
+  await button(page, "Achteraf toevoegen").tap();
+  await expectGoodPage(page);
+  await button(page, "Sluiten").tap();
+  await page.getByRole("link", { name: /^Wakker/ }).tap();
+  await expect(page.locator("app-baby-chart")).toBeVisible();
   await expectGoodPage(page);
 });
 
-test("na scrollen is te zien wat je net hebt bijgehouden", async ({ page }) => {
+test("wat je net hebt bijgehouden is te zien zonder dat een knop verschuift", async ({ page }) => {
   await start(page);
   await openBaby(page);
-  for (const name of [
-    "Luier nat",
-    "Luier vies",
-    "Luier allebei",
-    "Borst links",
-    "Fles",
-    "Slaapt",
-    "Wakker",
-  ]) {
-    await button(page, name).tap();
-  }
   await page.setViewportSize({ width: 390, height: 660 });
-  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  const recorded = page.getByRole("region", { name: "Net bijgehouden" });
-  await expect(recorded).not.toBeInViewport();
+  const before = await box(button(page, "Luier nat"));
   await button(page, "Luier nat").tap();
+  const recorded = page.getByRole("region", { name: "Net bijgehouden" });
   await expect(recorded.getByText("Luier, nat")).toBeInViewport();
-  await expect(
-    recorded.getByRole("button", { name: "Ongedaan maken" }),
-  ).toBeInViewport();
+  await expect(recorded.getByLabel("Tijd", { exact: true })).toBeInViewport({ ratio: 1 });
+  expect((await box(button(page, "Luier nat"))).y).toBeCloseTo(before.y, 0);
+});
+
+test("een vergeten voeding en slaapje krijgen achteraf de goede tijd", async ({ page }) => {
+  await start(page);
+  await openBaby(page);
+  const clock = (time: Date) => `${two(time.getHours())}:${two(time.getMinutes())}`;
+  const local = (time: Date) => `${localDate(time)}T${clock(time)}`;
+  const minutesAgo = (minutes: number) => new Date(Math.floor(Date.now() / 60_000 - minutes) * 60_000);
+
+  await button(page, "Borst links").tap();
+  const fed = minutesAgo(50);
+  await page.getByLabel("Tijd", { exact: true }).fill(clock(fed));
+  await page.getByLabel("Tijd", { exact: true }).blur();
+  await expectGoodPage(page);
+  await expect.poll(async () => (await onServer(page)).map(({ startedAt }) => Date.parse(startedAt))).toEqual([fed.getTime()]);
+
+  await button(page, "Achteraf toevoegen").tap();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Slaap", exact: true }).tap();
+  const [from, to] = [minutesAgo(26 * 60), minutesAgo(25 * 60)];
+  await panel.getByLabel("Begin").fill(local(from));
+  await panel.getByLabel("Einde").fill(local(to));
+  await expectGoodPage(page);
+  await button(page, "Toevoegen").tap();
+  await expect(panel).toBeHidden();
+  await expect.poll(async () => (await onServer(page)).find(({ type }) => type === "SLAAP")).toMatchObject({
+    startedAt: expect.stringContaining(from.toISOString().slice(0, 16)),
+    endedAt: expect.stringContaining(to.toISOString().slice(0, 16)),
+  });
+
+  // The card opens its own figures.
+  await page.getByRole("link", { name: /^Voeding/ }).tap();
+  await expect(page.getByText("Voedingen per dag.")).toBeVisible();
+  await expectGoodPage(page);
+  await button(page, "Slaap").tap();
+  await expect(page.getByText(/^Uren slaap per dag/)).toBeVisible();
+  await expectGoodPage(page);
 });
 
 test("het overzicht toont een langere periode, ook op de telefoon van een ander", async ({ page, browser }) => {
@@ -299,8 +343,7 @@ test("het overzicht toont een langere periode, ook op de telefoon van een ander"
   await expect(rows(anna)).toContainText("Is over", { timeout: 2_000 });
 
   // Own dates: exactly that day.
-  const two = (value: number) => String(value).padStart(2, "0");
-  const date = `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())}`;
+  const date = localDate(time);
   await button(page, "Aangepast").tap();
   await page.getByLabel("Van", { exact: true }).fill(date);
   await page.getByLabel("Tot en met").fill(date);

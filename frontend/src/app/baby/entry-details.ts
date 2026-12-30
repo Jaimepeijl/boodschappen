@@ -11,23 +11,12 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { isoDate } from '../common/period';
 import { Sheet } from '../common/sheet';
 import { ToastService } from '../common/toast';
-import { Changes, Entry, isRecent } from './baby.models';
+import { amountProblem, Changes, Entry, KINDS } from './baby.models';
 import { BabyStore } from './baby.store';
 import { describe } from './baby.texts';
-
-const KINDS: { name: string; type: Entry['type']; detail: Entry['detail'] }[] = [
-  { name: 'Borst links', type: 'VOEDING', detail: 'LINKS' },
-  { name: 'Borst rechts', type: 'VOEDING', detail: 'RECHTS' },
-  { name: 'Fles', type: 'VOEDING', detail: 'FLES' },
-  { name: 'Luier nat', type: 'LUIER', detail: 'NAT' },
-  { name: 'Luier vies', type: 'LUIER', detail: 'VIES' },
-  { name: 'Luier allebei', type: 'LUIER', detail: 'ALLEBEI' },
-  { name: 'Slaap', type: 'SLAAP', detail: null },
-];
-const MAX_AHEAD_MS = 5 * 60_000;
+import { localTime, timesProblem } from './entry-times';
 
 /** A panel to correct one entry or write a note. Everything is saved at once. */
 @Component({
@@ -196,17 +185,12 @@ export class EntryDetails {
     let to = end ? this.timeIn(end, endedAt) : null;
     // The fields do not show seconds.
     if (from && to && to < from && end!.value === start.value) to = from;
-    const last = to ?? from;
-    const problem =
-      !from || end?.validity.badInput
-        ? 'Vul een datum en tijd in.'
-        : from !== startedAt && !this.isAllowed(from)
-          ? 'Deze tijd is te lang geleden.'
-          : to && to < from
-            ? 'Het einde ligt voor het begin.'
-            : Date.parse(last!) > Date.now() + MAX_AHEAD_MS
-              ? 'Deze tijd moet nog komen.'
-              : '';
+    // What was there before is always possible, however long ago.
+    const problem = timesProblem(
+      end?.validity.badInput ? null : from,
+      to,
+      this.anyTime() || from === startedAt,
+    );
     this.timeError.set(problem);
     if (problem || !from) return;
     const changes: Changes = {
@@ -216,12 +200,6 @@ export class EntryDetails {
     if (Object.keys(changes).length) this.store.change(this.entry(), changes);
   }
 
-  /** A half typed year is not a time yet; the server also starts at 2000. */
-  private isAllowed(from: string): boolean {
-    if (this.anyTime()) return from >= '2000-01-02';
-    return isRecent({ ...this.entry(), startedAt: from, endedAt: null }, new Date());
-  }
-
   /** The time in a field, or the saved one with its seconds if the field still shows that. */
   private timeIn(field: HTMLInputElement, saved: string | null): string | null {
     if (field.value === this.local(saved)) return saved;
@@ -229,11 +207,9 @@ export class EntryDetails {
   }
 
   protected changeAmount(value: string): void {
-    const amountMl = value ? Number(value) : null;
-    const isPossible =
-      amountMl === null || (Number.isInteger(amountMl) && amountMl >= 1 && amountMl <= 500);
-    this.amountError.set(isPossible ? '' : 'Vul een getal in van 1 tot en met 500.');
-    if (isPossible) this.store.change(this.entry(), { amountMl });
+    this.amountError.set(amountProblem(value));
+    if (this.amountError()) return;
+    this.store.change(this.entry(), { amountMl: value ? Number(value) : null });
   }
 
   /** Closing first, so that undoing does not open the panel again. */
@@ -246,10 +222,5 @@ export class EntryDetails {
     this.toasts.show(`${describe(entry, new Date())} verwijderd`, () => this.store.restore(entry));
   }
 
-  /** In the time zone of this phone, as the field wants it. */
-  protected local(time: string | null): string {
-    if (!time) return '';
-    const date = new Date(time);
-    return `${isoDate(date)}T${date.toTimeString().slice(0, 5)}`;
-  }
+  protected readonly local = localTime;
 }

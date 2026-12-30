@@ -20,6 +20,7 @@ import {
 } from '../testing';
 import { Baby, Entry } from './baby.models';
 import { BabyStore } from './baby.store';
+import { atClock } from './entry-times';
 
 const MINUTE = 60_000;
 const NOW = Date.parse('2027-01-10T14:00:00');
@@ -48,9 +49,9 @@ async function comeBack(app: TestApp): Promise<void> {
 const rows = (app: TestApp) => [...app.page.querySelectorAll('.rows .entry')].map(plain);
 const recorded = (app: TestApp) => app.page.querySelector('.recorded');
 const summary = (app: TestApp) =>
-  [...app.page.querySelectorAll('dl div')].map((line) =>
-    [...line.children].map((part) => part.textContent!.trim()).join(': '),
-  );
+  [...app.page.querySelectorAll('.card .text')]
+    .slice(0, 3)
+    .map((card) => [...card.children].map(plain).filter(Boolean).join(': '));
 const type = (app: TestApp, name: string, value: string, event = 'change') => {
   const field = app.input(name);
   field.value = value;
@@ -110,14 +111,34 @@ describe('Babyscherm', () => {
       }),
     ]);
     expect(summary(app)).toEqual([
-      'Voeding: 1 u 50 geleden · fles, 90 ml',
-      'Luier: 40 min geleden',
-      'Wakker: sinds 11:30',
+      'Voeding 1 u 50 geleden: Fles, 90 ml · vandaag 1',
+      'Luier 40 min geleden: Nat · vandaag 1',
+      'Wakker sinds 11:30: vandaag 2 u 30',
     ]);
-    expect(app.text).toContain('Vandaag: 1 voeding, 1 luier, 2 u 30 slaap');
     pass(10 * MINUTE);
     await comeBack(app);
     expect(summary(app)[0]).toContain('2 u geleden');
+  });
+
+  it('toont op de kaart de laatste zeven dagen, en niets van daarvoor', async () => {
+    const day = (id: string, date: string) => anEntry(id, { startedAt: at(`${date}T12:00`) });
+    const app = await open([
+      day('a', '2027-01-10'),
+      day('b', '2027-01-09'),
+      day('c', '2027-01-09'),
+      day('d', '2027-01-03'),
+      day('e', '2027-01-02'),
+    ]);
+    const bars = app.page.querySelectorAll('.week')[1].querySelectorAll<HTMLElement>('span');
+    expect([...bars].map(({ style }) => style.height)).toEqual([
+      '0%',
+      '0%',
+      '0%',
+      '0%',
+      '0%',
+      '100%',
+      '50%',
+    ]);
   });
 
   it('negeert een dubbele tik, maar niet een tik op een andere knop', async () => {
@@ -135,11 +156,11 @@ describe('Babyscherm', () => {
 
   it('valt niet meteen weer in slaap na een dubbele tik op Wakker', async () => {
     const app = await open([anEntry('s', { type: 'SLAAP', detail: null, startedAt: ago(60) })]);
-    expect(summary(app)).toEqual(['Slaapt: sinds 13:00']);
+    expect(summary(app)).toEqual(['Voeding', 'Luier', 'Slaapt sinds 13:00: vandaag 1 u']);
     await app.click('Wakker');
     await app.click('Slaapt');
     expect(store().entries().length).toBe(1);
-    expect(summary(app)).toEqual(['Wakker: sinds 14:00']);
+    expect(summary(app)).toEqual(['Voeding', 'Luier', 'Wakker sinds 14:00: vandaag 1 u']);
   });
 
   it('zet de knoppen onder een kopje per soort', async () => {
@@ -152,7 +173,7 @@ describe('Babyscherm', () => {
       ['Voeding', 'Links', 'Rechts', 'Fles'],
       ['Luier', 'Nat', 'Vies', 'Allebei'],
       ['Slaap', 'Slaapt'],
-      ['Notitie', 'Schrijven'],
+      ['Overig', 'Notitie'],
     ]);
   });
 
@@ -174,6 +195,51 @@ describe('Babyscherm', () => {
     expect(store().entries()[0].startedAt).toBe(at('2027-01-10T13:50'));
     await app.click('15 min eerder');
     expect(store().entries()[0].startedAt).toBe(at('2027-01-10T13:35'));
+  });
+
+  it('verandert de tijd van wat net is bijgehouden', async () => {
+    const app = await open();
+    await app.click('Borst links');
+    expect(app.input('just-startedAt').value).toBe('14:00');
+    await type(app, 'just-startedAt', '12:35');
+    expect(store().entries()[0].startedAt).toBe(at('2027-01-10T12:35'));
+    await type(app, 'just-startedAt', '15:00');
+    expect(app.text).toContain('Deze tijd moet nog komen.');
+    await type(app, 'just-startedAt', '');
+    expect(app.text).toContain('Vul een tijd in.');
+    expect(store().entries()[0].startedAt).toBe(at('2027-01-10T12:35'));
+    await app.click('5 min eerder');
+    expect(app.page.querySelector('[role="alert"]')).toBeNull();
+    expect(store().entries()[0].startedAt).toBe(at('2027-01-10T12:30'));
+  });
+
+  it('verandert begin en einde van een slaapje dat net klaar is', async () => {
+    const app = await open([anEntry('s', { type: 'SLAAP', detail: null, startedAt: ago(60) })]);
+    await app.click('Wakker');
+    await type(app, 'just-endedAt', '12:00');
+    expect(app.text).toContain('Het einde ligt voor het begin.');
+    await type(app, 'just-startedAt', '12:20');
+    await type(app, 'just-endedAt', '13:40');
+    expect(app.page.querySelector('[role="alert"]')).toBeNull();
+    expect(store().entries()[0]).toMatchObject({
+      startedAt: at('2027-01-10T12:20'),
+      endedAt: at('2027-01-10T13:40'),
+    });
+  });
+
+  it.each([
+    ['net na middernacht is 23:50 gisteren', '00:05', '23:50', '2027-01-09T23:50'],
+    ['lang geleden op dezelfde dag', '21:40', '08:00', '2027-01-10T08:00'],
+    ['een paar minuten vooruit mag', '14:00', '14:04', '2027-01-10T14:04'],
+    ['verder vooruit niet', '14:00', '14:30', null],
+  ])('kiest de dag bij een tijd: %s', (_name, now, clock, expected) => {
+    vi.setSystemTime(Date.parse(`2027-01-10T${now}`));
+    expect(atClock(clock, new Date().toISOString())).toBe(expected && at(expected));
+  });
+
+  it('kiest de dag erna als het moment net voor middernacht stond', () => {
+    vi.setSystemTime(Date.parse('2027-01-10T00:05'));
+    expect(atClock('00:03', at('2027-01-09T23:50'))).toBe(at('2027-01-10T00:03'));
   });
 
   it('laat de snelle keuzes twee minuten staan', async () => {
@@ -265,6 +331,79 @@ describe('Babyscherm', () => {
     await app.answer('GET', '/api/baby', { baby: { ...EMMA, enabled: false }, entries: [] });
     expect(url()).toBe('/lijsten');
     expect(localStorage.getItem('laatste-scherm')).toBeNull();
+  });
+});
+
+describe('Achteraf toevoegen', () => {
+  const choose = async (app: TestApp, name: string) => {
+    const panel = app.page.querySelector('app-add-entry')!;
+    [...panel.querySelectorAll('button')].find((b) => b.textContent!.trim() === name)!.click();
+    await app.settle();
+  };
+
+  it('voegt een vergeten slaapje toe met begin en einde', async () => {
+    const app = await open();
+    await app.click('Achteraf toevoegen');
+    await choose(app, 'Slaap');
+    await type(app, 'startedAt', '2027-01-09T22:30');
+    await type(app, 'endedAt', '2027-01-10T01:15');
+    expect(store().entries()).toEqual([]);
+    await app.click('Toevoegen');
+    expect(app.page.querySelector('app-add-entry')).toBeNull();
+    expect(store().entries()).toEqual([
+      expect.objectContaining({
+        type: 'SLAAP',
+        startedAt: at('2027-01-09T22:30'),
+        endedAt: at('2027-01-10T01:15'),
+        by: 'Jaime',
+      }),
+    ]);
+    // In the same place as something that was just recorded.
+    expect(recorded(app)?.textContent).toContain('Slaap tot 01:15, 2 u 45');
+    await app.click('Ongedaan maken');
+    expect(store().entries()).toEqual([]);
+  });
+
+  it('voegt een vergeten fles toe, ook zonder hoeveelheid', async () => {
+    const app = await open();
+    await app.click('Achteraf toevoegen');
+    expect(app.input('startedAt').value).toBe('2027-01-10T14:00');
+    await choose(app, 'Fles');
+    await type(app, 'startedAt', '2027-01-10T11:20');
+    await type(app, 'amountMl', '700');
+    await app.click('Toevoegen');
+    expect(app.text).toContain('Vul een getal in van 1 tot en met 500.');
+    await type(app, 'amountMl', '80');
+    await app.click('Toevoegen');
+    expect(store().entries()[0]).toMatchObject({
+      detail: 'FLES',
+      amountMl: 80,
+      startedAt: at('2027-01-10T11:20'),
+      endedAt: null,
+    });
+  });
+
+  it('bewaart niets wat niet kan', async () => {
+    const app = await open();
+    await app.click('Achteraf toevoegen');
+    const refused = async (message: string) => {
+      await app.click('Toevoegen');
+      expect(app.page.querySelector('[role="alert"]')?.textContent).toBe(message);
+      expect(store().entries()).toEqual([]);
+    };
+    await refused('Kies eerst wat.');
+    await choose(app, 'Slaap');
+    // Nobody filled in anything yet.
+    await refused('Vul in wanneer het slaapje begon en eindigde.');
+    await type(app, 'endedAt', '2027-01-10T13:00');
+    await refused('Het einde ligt voor het begin.');
+    await type(app, 'endedAt', '2027-01-10T16:00');
+    await refused('Deze tijd moet nog komen.');
+    await type(app, 'endedAt', '');
+    await refused('Vul een datum en tijd in.');
+    await choose(app, 'Borst links');
+    await type(app, 'startedAt', '2026-12-01T13:00');
+    await refused('Deze tijd is te lang geleden.');
   });
 });
 

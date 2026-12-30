@@ -22,7 +22,7 @@ class LiveShutdownTest {
 		try {
 			Api jaime = new Api(application.getEnvironment().getRequiredProperty("local.server.port", Integer.class));
 			String path = application.getBean(StartupLinks.class).firstAccountPath().orElseThrow();
-			jaime.post("/api/links/" + path.substring("/welkom/".length()) + "/accept",
+			jaime.acceptLink(path,
 					Map.of("username", "jaime", "displayName", "Jaime", "password", "lang-genoeg-1", "householdName", "Familie"));
 			try (var events = jaime.events()) {
 				events.expect("verbonden", Duration.ofSeconds(2));

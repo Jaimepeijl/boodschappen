@@ -5,7 +5,7 @@ SHELL := /bin/bash
 AWAKE := $(shell command -v caffeinate >/dev/null && echo caffeinate -i)
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs backend-run frontend-run run-all test-all test test-backend test-frontend test-one test-e2e test-scripts build icons clean
+.PHONY: help up down logs backend-run frontend-run run-all run-user test-all test test-backend test-frontend test-one test-e2e test-scripts build icons clean
 
 help: ## Show this list
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ run-all: frontend/node_modules ## Run backend and frontend together (Ctrl-C stop
 	(cd backend && ./mvnw -q spring-boot:test-run) & \
 	(cd frontend && npx ng serve --proxy-config proxy.conf.json); \
 	kill 0
+
+run-user: export TEST_USER = true
+run-user: run-all ## The same as run-all, with an account already made: log in as test / testtesttest
 
 # --- Test & build -----------------------------------------------------------
 
