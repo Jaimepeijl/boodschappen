@@ -2,13 +2,14 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { BabyStore } from '../baby/baby.store';
 import { errorMessage } from '../common/errors';
 import { rememberBabyOpen, rememberLastList } from '../common/storage';
 import { StatusService } from '../status/status.service';
 import { SessionService } from './session.service';
 
 interface LinkInfo {
-  purpose: 'EERSTE_ACCOUNT' | 'HUISHOUDEN' | 'LIJST' | 'WACHTWOORD';
+  purpose: 'EERSTE_ACCOUNT' | 'HUISHOUDEN' | 'LIJST' | 'WACHTWOORD' | 'BABY';
   name: string | null;
   invitedBy: string | null;
 }
@@ -21,7 +22,10 @@ interface LinkInfo {
     @if (link(); as link) {
       <h1>{{ title() }}</h1>
       @if (invited()) {
-        <p>{{ link.invitedBy }} nodigt je uit voor {{ link.name }}.</p>
+        <p>
+          {{ link.invitedBy }} nodigt je uit
+          {{ link.purpose === 'BABY' ? 'als oppas van' : 'voor' }} {{ link.name }}.
+        </p>
       }
       @if (invited() && session.user()) {
         <p>Je bent ingelogd als {{ session.user()?.displayName }}.</p>
@@ -94,11 +98,12 @@ export class Welcome implements OnInit {
   protected readonly session = inject(SessionService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly baby = inject(BabyStore);
   protected readonly link = signal<LinkInfo | null>(null);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly invited = computed(() =>
-    ['HUISHOUDEN', 'LIJST'].includes(this.link()?.purpose ?? ''),
+    ['HUISHOUDEN', 'LIJST', 'BABY'].includes(this.link()?.purpose ?? ''),
   );
   protected readonly title = computed(() => {
     const link = this.link();
@@ -146,6 +151,11 @@ export class Welcome implements OnInit {
       rememberLastList(listId);
       if (listId) rememberBabyOpen(false);
       await this.session.load();
+      if (this.link()?.purpose === 'BABY') {
+        rememberBabyOpen(true);
+        // This phone may already know that there was no baby.
+        await this.baby.refresh();
+      }
       await this.router.navigateByUrl('/', { replaceUrl: true });
     } catch (error) {
       this.error.set(errorMessage(error));

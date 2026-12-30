@@ -27,9 +27,11 @@ export class App {
   private readonly unsent = inject(Unsent);
   private readonly baby = inject(BabyStore);
 
-  /** Groceries and baby; without the baby there is nothing to switch between. */
+  protected readonly lists = inject(ListStore);
+
+  /** Groceries and baby; without one of them there is nothing to switch between. */
   protected readonly hasParts = computed(
-    () => !!this.session.user() && !!this.baby.baby()?.enabled,
+    () => !!this.session.user() && !!this.baby.baby()?.enabled && !this.lists.onlyBaby(),
   );
   private readonly db = inject(LocalDb);
 
@@ -47,13 +49,12 @@ export class App {
     this.status.check();
     inject(InstallService);
     inject(UpdateService);
-    const lists = inject(ListStore);
     const trips = inject(TripStore);
     inject(LiveService).start({
-      list: (id, revision) => lists.changed(id, revision),
+      list: (id, revision) => this.lists.changed(id, revision),
       // Signals may have been missed, also about trips and the baby.
       lists: () => {
-        void lists.sync();
+        void this.lists.sync();
         void trips.refresh();
         void this.baby.refresh();
       },

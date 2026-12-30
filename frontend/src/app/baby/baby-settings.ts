@@ -1,11 +1,13 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { errorMessage } from '../common/errors';
 import { ToastService } from '../common/toast';
+import { BabySitters } from './baby-sitters';
 import { BabyStore } from './baby.store';
 
 /** Turns the feature on or off for the whole household. Only shown to a manager. */
 @Component({
   selector: 'app-baby-settings',
+  imports: [BabySitters],
   template: `
     <h2>Baby</h2>
     <label class="check">
@@ -13,13 +15,13 @@ import { BabyStore } from './baby.store';
         #box
         type="checkbox"
         name="babyEnabled"
-        [checked]="store.baby()?.enabled ?? naming()"
+        [checked]="own()?.enabled ?? naming()"
         [disabled]="saving()"
         (change)="toggle(box)"
       />
       Baby bijhouden
     </label>
-    @if (store.baby(); as baby) {
+    @if (own(); as baby) {
       @if (baby.enabled) {
         <label>
           Naam van de baby
@@ -43,17 +45,25 @@ import { BabyStore } from './baby.store';
       </form>
     }
     <p class="muted">Uitzetten verbergt de baby. Alles wat is bijgehouden, blijft bewaard.</p>
+    @if (own()?.enabled) {
+      <app-baby-sitters />
+    }
   `,
 })
 export class BabySettings {
-  protected readonly store = inject(BabyStore);
+  private readonly store = inject(BabyStore);
+  /** Not the baby of another household that this manager sits for. */
+  protected readonly own = computed(() => {
+    const baby = this.store.baby();
+    return baby?.sitter ? null : baby;
+  });
   private readonly toasts = inject(ToastService);
   /** The first time only the name is missing. */
   protected readonly naming = signal(false);
   protected readonly saving = signal(false);
 
   protected async toggle(box: HTMLInputElement): Promise<void> {
-    const baby = this.store.baby();
+    const baby = this.own();
     if (!baby) this.naming.set(box.checked);
     else if (!(await this.save(baby.name, box.checked))) box.checked = baby.enabled;
   }

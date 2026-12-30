@@ -121,6 +121,24 @@ describe('Dagen en gemiddelden', () => {
       sleepMs: { value: 120 * MINUTE, days: 1 },
     });
   });
+
+  it('laat dagen met een vergeten Wakker niet meetellen in het gemiddelde van slaap', () => {
+    const entries = [
+      sleep('a', '2027-01-15T00:00', '2027-01-15T14:00'),
+      sleep('dutje', '2027-01-16T12:00', '2027-01-16T13:00'),
+      nappy('b', '2027-01-16T14:00'),
+      // Its end is unknown, so the next morning is missing too.
+      sleep('vergeten', '2027-01-16T20:00', null),
+      sleep('c', '2027-01-17T12:00', '2027-01-17T13:00'),
+      sleep('d', '2027-01-18T00:00', '2027-01-18T10:00'),
+    ];
+    const found = averages(days(entries, all, now), now);
+    expect(found.sleepMs).toEqual({ value: 12 * 60 * MINUTE, days: 2 });
+    expect(found.nappies).toEqual({ value: 1, days: 1 });
+    // Somebody else did record that night.
+    const both = [...entries, sleep('ander', '2027-01-16T19:55', '2027-01-17T06:00')];
+    expect(averages(days(both, all, now), now).sleepMs?.days).toBe(4);
+  });
 });
 
 describe('Overzicht', () => {
@@ -343,6 +361,25 @@ describe('Overzicht', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await app.settle();
     expect(shownDays(app)).toEqual(['wo 20 jan 1 luier']);
+  });
+
+  it('haalt eigen datums op zodra de telefoon ze niet meer helemaal heeft', async () => {
+    const early = nappy('vroeg', '2027-01-07T10:00');
+    const late = nappy('laat', '2027-01-07T20:00');
+    const app = await open([late, early]);
+    await app.click('Aangepast');
+    expect(shownDays(app)).toEqual(['do 7 jan 2 luiers']);
+    vi.setSystemTime(Date.parse('2027-01-21T14:00'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await app.settle();
+    const request = asked(app);
+    expect(request.request.params.get('from')).toBe(at('2027-01-07T00:00'));
+    // The server only sends the last 14 days by itself.
+    await app.answer('GET', '/api/baby', { baby: EMMA, entries: [late] });
+    expect(shownDays(app)).toEqual([]);
+    request.flush([late, early]);
+    await app.settle();
+    expect(shownDays(app)).toEqual(['do 7 jan 2 luiers']);
   });
 
   it('gaat naar de lijsten als bijhouden wordt uitgezet', async () => {

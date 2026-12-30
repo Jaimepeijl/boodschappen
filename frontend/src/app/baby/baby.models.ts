@@ -4,6 +4,8 @@ export interface Baby {
   id: string;
   name: string;
   enabled: boolean;
+  /** Of another household. A copy from before babysitters does not have this. */
+  sitter?: boolean;
 }
 
 export interface Entry {
@@ -55,6 +57,8 @@ export interface Totals {
 export interface Day extends Totals {
   /** yyyy-mm-dd */
   date: string;
+  /** Somebody forgot "Wakker", so part of the sleep on this day is missing. */
+  sleepUnknown: boolean;
   entries: Entry[];
 }
 
@@ -160,7 +164,10 @@ export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
     // Sleep that was already going on belongs to the first day.
     const date = dates.from && own < dates.from ? dates.from : own;
     let day = found.get(date);
-    if (!day) found.set(date, (day = { date, feedings: 0, nappies: 0, sleepMs: 0, entries: [] }));
+    if (!day) {
+      day = { date, feedings: 0, nappies: 0, sleepMs: 0, sleepUnknown: false, entries: [] };
+      found.set(date, day);
+    }
     return day;
   };
   for (const entry of [...entries].sort(newestFirst)) {
@@ -170,12 +177,23 @@ export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
   }
   for (const time of feedingStarts(entries)) dayOf(time).feedings++;
   const [first, last] = limits(dates);
-  for (const [from, to] of sleeps(entries, now)) {
+  const known = sleeps(entries, now);
+  for (const [from, to] of known) {
     const until = Math.min(to, last);
     for (let time = Math.max(from, first); time < until;) {
       const next = Math.min(midnight(isoDate(new Date(time)), 1).getTime(), until);
       dayOf(time).sleepMs += next - time;
       time = next;
+    }
+  }
+  for (const entry of entries) {
+    if (entry.type !== 'SLAAP' || entry.endedAt || isAsleep(entry, now)) continue;
+    const from = start(entry);
+    // Somebody else may have recorded the same sleep with an end.
+    if (known.some(([begin, until]) => begin <= from && from < until)) continue;
+    for (const time of [from, from + LONGEST_SLEEP_MS]) {
+      const day = found.get(isoDate(new Date(time)));
+      if (day) day.sleepUnknown = true;
     }
   }
   return [...found.values()].sort((a, b) => b.date.localeCompare(a.date));
@@ -185,7 +203,9 @@ export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
 export function averages(days: Day[], now: Date): Averages {
   const today = isoDate(now);
   const average = (kind: keyof Totals): Average | undefined => {
-    const values = days.filter(({ date }) => date !== today).flatMap((day) => day[kind] || []);
+    const values = days
+      .filter(({ date, sleepUnknown }) => date !== today && !(kind === 'sleepMs' && sleepUnknown))
+      .flatMap((day) => day[kind] || []);
     if (!values.length) return undefined;
     return { value: values.reduce((a, b) => a + b) / values.length, days: values.length };
   };

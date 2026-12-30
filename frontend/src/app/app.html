@@ -3,7 +3,11 @@
     <a class="logo" routerLink="/"><img src="logo.svg" alt="WaterPeijl" height="48" /></a>
     @if (session.user()) {
       <nav aria-label="Hoofdmenu">
-        <a routerLink="/lijsten" aria-label="Lijsten"><app-icon name="lijst" /></a>
+        @if (lists.onlyBaby()) {
+          <a routerLink="/baby" aria-label="Baby"><app-icon name="baby" /></a>
+        } @else {
+          <a routerLink="/lijsten" aria-label="Lijsten"><app-icon name="lijst" /></a>
+        }
         <a routerLink="/huishouden" aria-label="Huishouden"><app-icon name="huis" /></a>
       </nav>
     }

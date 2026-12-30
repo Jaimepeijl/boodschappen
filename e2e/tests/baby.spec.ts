@@ -4,7 +4,9 @@ import {
   createList,
   expectGoodPage,
   invite,
+  join,
   login,
+  newLink,
   request,
   test,
   unique,
@@ -318,4 +320,49 @@ test("het overzicht toont een langere periode, ook op de telefoon van een ander"
   await button(page, "3M (3 maanden)").tap();
   await page.context().setOffline(false);
   await expect(day(page)).toBeVisible({ timeout: 40_000 });
+});
+
+test("een oppas houdt mee bij op een derde telefoon en ziet verder niets", async ({
+  page,
+  browser,
+}) => {
+  await start(page);
+  const anna = await invite(page, browser, unique("anna"));
+  await openBaby(anna);
+  await createList(page, unique("Week"));
+  await page.goto("/huishouden");
+  await button(page, "Oppas uitnodigen").tap();
+  await expect(page.getByText(/^Open link, tot/)).toBeVisible();
+  await expectGoodPage(page);
+  const name = unique("oma");
+  const oma = await join(browser, await newLink(page), name);
+
+  // Straight to the baby, without anything about groceries.
+  await expect(oma.getByRole("heading", { name: "Emma" })).toBeVisible();
+  await expect(toggle(oma)).toBeHidden();
+  const menu = oma.getByRole("navigation", { name: "Hoofdmenu" });
+  await expect(menu.getByRole("link")).toHaveCount(2);
+  await button(oma, "Luier nat").tap();
+  await expect(rows(anna).filter({ hasText: name })).toBeVisible({
+    timeout: 2_000,
+  });
+  await expectGoodPage(oma);
+  await oma.goto("/lijsten");
+  await expect(oma).toHaveURL(/\/baby$/);
+  await menu.getByRole("link", { name: "Huishouden" }).tap();
+  await expect(button(oma, "Uitloggen")).toBeVisible();
+  await expect(oma.getByLabel("Baby bijhouden")).toBeHidden();
+  await expectGoodPage(oma);
+  await menu.getByRole("link", { name: "Baby" }).tap();
+  await expect(rows(oma)).toHaveCount(1);
+  await oma.goto("/");
+  await expect(oma).toHaveURL(/\/baby$/);
+
+  // Removed: the open screen disappears at once, the entry stays.
+  await page.reload();
+  await button(page, `${name} verwijderen`).tap();
+  await expect(rows(oma)).toHaveCount(0, { timeout: 2_000 });
+  await expect(oma).toHaveURL(/\/lijsten$/);
+  await expect(button(page, `${name} verwijderen`)).toBeHidden();
+  await expect(rows(anna).filter({ hasText: name })).toBeVisible();
 });

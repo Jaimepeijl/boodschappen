@@ -36,6 +36,7 @@ const MESSAGES: Record<string, string> = {
   TRIP_GONE: 'Deze tocht is net veranderd. Kies nog eens.',
   COMPANION_INVALID: 'Deze persoon kun je niet meer kiezen.',
   QUANTITY_INVALID: 'De hoeveelheid mag hoogstens 50 tekens zijn.',
+  HAS_BABY: 'Je houdt al een andere baby bij.',
   BABY_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
   ENTRY_INVALID: 'Dit kon niet worden opgeslagen. Controleer de tijden.',
   PERIOD_INVALID: 'Deze periode klopt niet. Kies andere datums.',

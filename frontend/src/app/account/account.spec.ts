@@ -133,6 +133,52 @@ describe('Welkom', () => {
     expect(url()).toBe('/lijsten/7');
   });
 
+  it('maakt een account voor een oppas en opent meteen de baby', async () => {
+    const app = await TestApp.open('/welkom/abc', null);
+    await app.answer('GET', '/api/links/abc', {
+      purpose: 'BABY',
+      name: 'Emma',
+      invitedBy: 'Jaime',
+    });
+    expect(app.text).toContain('Jaime nodigt je uit als oppas van Emma.');
+    await app.submit({ displayName: 'Gast', username: 'gast', password: 'geheim-genoeg' });
+    await app.answer('POST', '/api/links/abc/accept', { listId: null });
+    await app.answer('GET', '/api/session', { user: GUEST });
+    await app.answer('GET', '/api/baby', { baby: { ...EMMA, sitter: true }, entries: [] });
+    await app.arrive();
+    expect(url()).toBe('/baby');
+  });
+
+  it('opent de baby ook voor een oppas die al was ingelogd', async () => {
+    const app = await TestApp.open('/huishouden', GUEST);
+    await app.answer('GET', '/api/baby', { baby: null, entries: [] });
+    await TestBed.inject(Router).navigateByUrl('/welkom/abc');
+    await app.settle();
+    await app.answer('GET', '/api/links/abc', {
+      purpose: 'BABY',
+      name: 'Emma',
+      invitedBy: 'Jaime',
+    });
+    await app.click('Meedoen');
+    await app.answer('POST', '/api/links/abc/accept', { listId: null });
+    await app.answer('GET', '/api/session', { user: GUEST });
+    await app.answer('GET', '/api/baby', { baby: { ...EMMA, sitter: true }, entries: [] });
+    for (let i = 0; i < 40 && url() !== '/baby'; i++) await app.settle();
+    expect(url()).toBe('/baby');
+  });
+
+  it('legt uit dat iemand al een andere baby bijhoudt', async () => {
+    const app = await TestApp.open('/welkom/abc', GUEST);
+    await app.answer('GET', '/api/links/abc', {
+      purpose: 'BABY',
+      name: 'Emma',
+      invitedBy: 'Jaime',
+    });
+    await app.click('Meedoen');
+    await app.answer('POST', '/api/links/abc/accept', { code: 'HAS_BABY' }, 409);
+    expect(app.text).toContain('Je houdt al een andere baby bij.');
+  });
+
   it('vraagt bij een nieuw wachtwoord alleen om het wachtwoord', async () => {
     const app = await TestApp.open('/welkom/abc', null);
     await app.answer('GET', '/api/links/abc', {

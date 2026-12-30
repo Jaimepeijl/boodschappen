@@ -107,6 +107,11 @@ export class ListStore implements QueueListener {
       .sort((a, b) => a.name.localeCompare(b.name, 'nl') || a.id.localeCompare(b.id));
   });
 
+  /** For a babysitter with whom no list is shared, the app is about the baby only. */
+  readonly onlyBaby = computed(
+    () => !!this.baby.baby()?.enabled && !this.session.user()?.household && !this.lists()?.length,
+  );
+
   constructor() {
     this.queue.listener = this;
     // Only another user counts; the same one arrives again with every check of the session.

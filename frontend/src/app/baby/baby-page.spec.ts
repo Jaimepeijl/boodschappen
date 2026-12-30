@@ -5,6 +5,7 @@ import { SessionService, User } from '../account/session.service';
 import { App } from '../app';
 import { lastList, rememberBabyOpen, rememberLastList } from '../common/storage';
 import { ToastService } from '../common/toast';
+import { ListSummary } from '../lists/list.models';
 import { ListStore } from '../lists/list.store';
 import {
   aList,
@@ -549,6 +550,64 @@ describe('Baby aan- en uitzetten', () => {
     expect(app.text).toContain('Alles wat is bijgehouden, blijft bewaard.');
   });
 
+  const sitters = (change: object = {}) => ({ sitters: [], invitations: [], ...change });
+
+  it('nodigt een oppas uit, trekt in en verwijdert', async () => {
+    const app = await openHousehold(JAIME, EMMA);
+    await app.answer('GET', '/api/household/invitations', []);
+    await app.answer('GET', '/api/baby/sitters', sitters());
+    await app.click('Oppas uitnodigen');
+    await app.answer('POST', '/api/baby/invitations', { path: '/welkom/xyz', expiresAt: 'x' });
+    await app.answer(
+      'GET',
+      '/api/baby/sitters',
+      sitters({
+        sitters: [{ id: 'u3', displayName: 'Oma' }],
+        invitations: [{ id: 'i1', role: null, expiresAt: '2027-01-08T12:00:00Z' }],
+      }),
+    );
+    expect(app.page.querySelector<HTMLInputElement>('app-share-link input')?.value).toBe(
+      `${location.origin}/welkom/xyz`,
+    );
+    expect(app.text).toContain('Open link, tot 8');
+    await app.click('Intrekken');
+    await app.answer('DELETE', '/api/baby/invitations/i1', null, 204);
+    await app.answer(
+      'GET',
+      '/api/baby/sitters',
+      sitters({ sitters: [{ id: 'u3', displayName: 'Oma' }] }),
+    );
+    expect(app.page.querySelector('app-share-link')).toBeNull();
+    await app.click('Oma verwijderen');
+    await app.answer('DELETE', '/api/baby/sitters/u3', null, 204);
+    await app.answer('GET', '/api/baby/sitters', sitters());
+    expect(app.text).not.toContain('Oma');
+  });
+
+  it('toont geen oppassers zolang bijhouden uit staat', async () => {
+    const app = await openHousehold(JAIME, { ...EMMA, enabled: false });
+    await app.answer('GET', '/api/household/invitations', []);
+    expect(app.input('babyEnabled').checked).toBe(false);
+    expect(app.findButton('Oppas uitnodigen')).toBeUndefined();
+    app.http.expectNone('/api/baby/sitters');
+  });
+
+  it('laat een beheerder die zelf oppast de eigen baby aanzetten, niet de andere', async () => {
+    const app = await openHousehold(JAIME, { ...EMMA, sitter: true });
+    await app.answer('GET', '/api/household/invitations', []);
+    expect(app.input('babyEnabled').checked).toBe(false);
+    expect(app.input('babyName')).toBeNull();
+    app.http.expectNone('/api/baby/sitters');
+    app.input('babyEnabled').click();
+    await app.settle();
+    void app.submit({ babyName: 'Noor' });
+    await app.settle();
+    expect(await app.answer('PUT', '/api/baby', null, 204)).toEqual({
+      name: 'Noor',
+      enabled: true,
+    });
+  });
+
   it('laat alleen een beheerder kiezen', async () => {
     const app = await openHousehold(ANNA, EMMA);
     expect(app.text).toContain('Familie');
@@ -558,7 +617,11 @@ describe('Baby aan- en uitzetten', () => {
 
 describe('Wisselknop', () => {
   /** The whole app, because the bar is outside the pages. */
-  async function openApp(path: string, baby: Baby | null = EMMA) {
+  async function openApp(
+    path: string,
+    baby: Baby | null = EMMA,
+    { user = JAIME, lists }: { user?: User; lists?: ListSummary[] } = {},
+  ) {
     localStorage.clear();
     await clearDatabases();
     TestApp.configure();
@@ -572,8 +635,9 @@ describe('Wisselknop', () => {
     const http = TestBed.inject(HttpTestingController);
     const router = TestBed.inject(Router);
     void TestBed.inject(SessionService).load();
-    http.expectOne('/api/session').flush({ user: JAIME });
+    http.expectOne('/api/session').flush({ user });
     await settle();
+    if (lists) http.expectOne('/api/lists').flush(lists);
     http.expectOne('/api/baby').flush({ baby, entries: [] });
     await settle();
     const go = async (to: string) => {
@@ -588,7 +652,9 @@ describe('Wisselknop', () => {
         to: link.getAttribute('href'),
         current: link.hasAttribute('aria-current'),
       }));
-    return { go, links };
+    const menu = () =>
+      [...page.querySelectorAll('header nav a')].map((link) => link.getAttribute('aria-label'));
+    return { go, links, menu, settle };
   }
 
   beforeEach(() => {
@@ -630,5 +696,31 @@ describe('Wisselknop', () => {
   it.each([null, { ...EMMA, enabled: false }])('is er niet zonder baby', async (baby) => {
     const { links } = await openApp('/lijsten', baby);
     expect(links()).toEqual([]);
+  });
+
+  const sitting = { ...EMMA, sitter: true };
+
+  it('is er niet voor een oppas zonder lijsten, die altijd bij de baby uitkomt', async () => {
+    const { links, menu, settle, go } = await openApp('/', sitting, { user: GUEST, lists: [] });
+    for (let i = 0; i < 40 && url() !== '/baby'; i++) await settle();
+    expect(url()).toBe('/baby');
+    expect(links()).toEqual([]);
+    expect(menu()).toEqual(['Baby', 'Huishouden']);
+    await go('/lijsten');
+    expect(url()).toBe('/baby');
+  });
+
+  it('is er wel voor een oppas met wie een lijst is gedeeld', async () => {
+    const list = { ...aList('7', []), openCount: 0 };
+    const { links, menu, settle, go } = await openApp('/huishouden', sitting, {
+      user: GUEST,
+      lists: [list],
+    });
+    TestBed.inject(HttpTestingController).expectOne('/api/lists/7').flush(aList('7', []));
+    await settle();
+    await go('/lijsten');
+    expect(url()).toBe('/lijsten');
+    expect(links().map(({ name }) => name)).toEqual(['Boodschappen', 'Baby']);
+    expect(menu()).toEqual(['Lijsten', 'Huishouden']);
   });
 });

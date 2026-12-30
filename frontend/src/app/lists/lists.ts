@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { InstallOffer } from '../account/install';
@@ -78,6 +78,9 @@ export class Lists {
 
   constructor() {
     rememberBabyOpen(false);
+    effect(() => {
+      if (this.store.onlyBaby()) void this.router.navigateByUrl('/baby', { replaceUrl: true });
+    });
   }
 
   protected async create(event: Event): Promise<void> {

@@ -192,9 +192,7 @@ export class BabyStore {
 
   /** Shows this period from now on; what others change in it follows by itself. */
   async load(dates: Dates): Promise<void> {
-    const { from } = momentsOf(dates);
-    const onPhone = !!from && Date.parse(from) >= Date.now() - KEPT_MS;
-    this.chosen.set({ dates, onPhone });
+    this.chosen.set({ dates, onPhone: isOnPhone(dates) });
     this.fetched.set(null);
     await this.fetchPeriod();
   }
@@ -210,9 +208,13 @@ export class BabyStore {
   private async fetchPeriod(): Promise<void> {
     const question = ++this.questions;
     this.superseded.next();
-    const chosen = this.chosen();
     this._periodError.set(null);
-    if (!chosen || chosen.onPhone) return;
+    const chosen = this.chosen();
+    if (!chosen) return;
+    // As days pass, the phone no longer has the beginning of the same dates.
+    const onPhone = isOnPhone(chosen.dates);
+    if (onPhone !== chosen.onPhone) this.chosen.set({ ...chosen, onPhone });
+    if (onPhone) return;
     const confirmations = this.confirmations;
     try {
       if (!this.mayAsk()) await this.session.load();
@@ -394,9 +396,14 @@ export class BabyStore {
   }
 }
 
+function isOnPhone(dates: Dates): boolean {
+  const { from } = momentsOf(dates);
+  return !!from && Date.parse(from) >= Date.now() - KEPT_MS;
+}
+
 /** Every answer has a new object; without a difference nothing has to be worked out again. */
 const isSame = (a: Baby | null, b: Baby | null) =>
-  a?.id === b?.id && a?.name === b?.name && a?.enabled === b?.enabled;
+  a?.id === b?.id && a?.name === b?.name && a?.enabled === b?.enabled && a?.sitter === b?.sitter;
 
 function opening(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;

@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import nl.boodschappen.account.UserRepository.HouseholdRole;
+import nl.boodschappen.baby.BabyAccess;
 import nl.boodschappen.common.ApiException;
 import nl.boodschappen.common.Text;
 import nl.boodschappen.list.ListAccess;
@@ -41,17 +42,20 @@ public class LinkService {
 
 	private final ListAccess lists;
 
+	private final BabyAccess babies;
+
 	private final Sessions sessions;
 
 	private final PasswordEncoder encoder;
 
 	private final Clock clock;
 
-	LinkService(JdbcClient jdbc, UserRepository users, ListAccess lists, Sessions sessions, PasswordEncoder encoder,
-			Clock clock) {
+	LinkService(JdbcClient jdbc, UserRepository users, ListAccess lists, BabyAccess babies, Sessions sessions,
+			PasswordEncoder encoder, Clock clock) {
 		this.jdbc = jdbc;
 		this.users = users;
 		this.lists = lists;
+		this.babies = babies;
 		this.sessions = sessions;
 		this.encoder = encoder;
 		this.clock = clock;
@@ -59,38 +63,44 @@ public class LinkService {
 
 	CreatedLink createFirstAccount() {
 		jdbc.sql("update link_token set revoked_at = now() where purpose = 'EERSTE_ACCOUNT' and used_at is null").update();
-		return create(Purpose.EERSTE_ACCOUNT, null, null, null, null, null, INVITATION_VALIDITY);
+		return create(Purpose.EERSTE_ACCOUNT, null, null, null, null, null, null, INVITATION_VALIDITY);
 	}
 
 	CreatedLink createHouseholdInvitation(UUID householdId, UUID createdBy) {
-		return create(Purpose.HUISHOUDEN, householdId, null, null, null, createdBy, INVITATION_VALIDITY);
+		return create(Purpose.HUISHOUDEN, householdId, null, null, null, null, createdBy, INVITATION_VALIDITY);
 	}
 
 	/** The caller checks that createdBy may share this list. */
 	public CreatedLink createListInvitation(UUID listId, String listRole, UUID createdBy) {
-		return create(Purpose.LIJST, null, listId, listRole, null, createdBy, INVITATION_VALIDITY);
+		return create(Purpose.LIJST, null, listId, listRole, null, null, createdBy, INVITATION_VALIDITY);
+	}
+
+	/** The caller checks that createdBy manages the household of this baby. */
+	public CreatedLink createBabyInvitation(UUID babyId, UUID createdBy) {
+		return create(Purpose.BABY, null, null, null, babyId, null, createdBy, INVITATION_VALIDITY);
 	}
 
 	/** Replaces an earlier unused link. */
 	@Transactional
 	CreatedLink createReset(UUID userId, UUID createdBy) {
 		revokeResets(userId);
-		return create(Purpose.WACHTWOORD, null, null, null, userId, createdBy, RESET_VALIDITY);
+		return create(Purpose.WACHTWOORD, null, null, null, null, userId, createdBy, RESET_VALIDITY);
 	}
 
-	private CreatedLink create(Purpose purpose, UUID householdId, UUID listId, String listRole, UUID userId, UUID createdBy,
-			Duration validity) {
+	private CreatedLink create(Purpose purpose, UUID householdId, UUID listId, String listRole, UUID babyId, UUID userId,
+			UUID createdBy, Duration validity) {
 		String token = TOKENS.generateKey();
 		Instant expiresAt = clock.instant().plus(validity);
 		jdbc.sql("""
-				insert into link_token (id, token_hash, purpose, household_id, list_id, list_role, user_id, created_by, expires_at)
-				values (:id, :hash, :purpose, :household, :list, :role, :user, :createdBy, :expiresAt)""")
+				insert into link_token (id, token_hash, purpose, household_id, list_id, list_role, baby_id, user_id, created_by, expires_at)
+				values (:id, :hash, :purpose, :household, :list, :role, :baby, :user, :createdBy, :expiresAt)""")
 			.param("id", UUID.randomUUID())
 			.param("hash", hash(token))
 			.param("purpose", purpose.name())
 			.param("household", householdId)
 			.param("list", listId)
 			.param("role", listRole)
+			.param("baby", babyId)
 			.param("user", userId)
 			.param("createdBy", createdBy)
 			.param("expiresAt", expiresAt.atOffset(ZoneOffset.UTC))
@@ -98,11 +108,11 @@ public class LinkService {
 		return new CreatedLink("/welkom/" + token, expiresAt);
 	}
 
-	/** Open invitations for one household or one list. */
+	/** Open invitations for one household, list or baby. */
 	public List<OpenInvitation> openInvitations(UUID targetId) {
 		return jdbc.sql("""
 				select id, list_role as role, expires_at from link_token
-				where :target in (household_id, list_id)
+				where :target in (household_id, list_id, baby_id)
 				  and used_at is null and revoked_at is null and expires_at > :now
 				order by created_at desc""")
 			.param("target", targetId)
@@ -114,7 +124,7 @@ public class LinkService {
 	public void revokeInvitation(UUID id, UUID targetId) {
 		int changed = jdbc.sql("""
 				update link_token set revoked_at = now()
-				where id = :id and :target in (household_id, list_id) and used_at is null and revoked_at is null""")
+				where id = :id and :target in (household_id, list_id, baby_id) and used_at is null and revoked_at is null""")
 			.param("id", id)
 			.param("target", targetId)
 			.update();
@@ -141,7 +151,7 @@ public class LinkService {
 		Link link = requireOpen(token);
 		String name = switch (link.purpose()) {
 			case EERSTE_ACCOUNT -> null;
-			case HUISHOUDEN, LIJST -> link.targetName();
+			case HUISHOUDEN, LIJST, BABY -> link.targetName();
 			case WACHTWOORD -> link.username();
 		};
 		return new LinkInfo(link.purpose(), name, link.invitedBy());
@@ -174,7 +184,11 @@ public class LinkService {
 		if (link.purpose() == Purpose.HUISHOUDEN) {
 			requireNoHousehold(link.householdId(), userId);
 			users.addMember(link.householdId(), userId, HouseholdRole.LID);
+			babies.joinedHousehold(link.householdId(), userId);
 			lists.joinedHousehold();
+		}
+		else if (link.purpose() == Purpose.BABY) {
+			babies.addSitter(link.babyId(), userId);
 		}
 		else {
 			lists.addGuest(link.listId(), userId, link.listRole());
@@ -196,12 +210,13 @@ public class LinkService {
 
 	private Link requireOpen(String token) {
 		Link link = jdbc.sql("""
-				select t.purpose, t.household_id, t.list_id, t.list_role, t.user_id, t.expires_at, t.used_at,
-				  t.revoked_at is not null or l.deleted_at is not null as revoked,
-				  coalesce(h.name, l.name) as target_name, c.display_name as invited_by, u.username
+				select t.purpose, t.household_id, t.list_id, t.list_role, t.baby_id, t.user_id, t.expires_at, t.used_at,
+				  t.revoked_at is not null or l.deleted_at is not null or not coalesce(b.enabled, true) as revoked,
+				  coalesce(h.name, l.name, b.name) as target_name, c.display_name as invited_by, u.username
 				from link_token t
 				  left join household h on h.id = t.household_id
 				  left join shopping_list l on l.id = t.list_id
+				  left join baby b on b.id = t.baby_id
 				  left join app_user c on c.id = t.created_by
 				  left join app_user u on u.id = t.user_id
 				where t.token_hash = ?""")
@@ -242,12 +257,12 @@ public class LinkService {
 
 	enum Purpose {
 
-		EERSTE_ACCOUNT, HUISHOUDEN, LIJST, WACHTWOORD
+		EERSTE_ACCOUNT, HUISHOUDEN, LIJST, WACHTWOORD, BABY
 
 	}
 
-	private record Link(Purpose purpose, UUID householdId, UUID listId, String listRole, UUID userId, Instant expiresAt,
-			Instant usedAt, boolean revoked, String targetName, String invitedBy, String username) {
+	private record Link(Purpose purpose, UUID householdId, UUID listId, String listRole, UUID babyId, UUID userId,
+			Instant expiresAt, Instant usedAt, boolean revoked, String targetName, String invitedBy, String username) {
 	}
 
 	/** Leaves the link out of toString, because Spring can log return values. */

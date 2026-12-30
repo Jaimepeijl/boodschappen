@@ -60,7 +60,7 @@ async function leaveHousehold(): Promise<void> {
 /** A new member of the household of this manager, with their own phone. */
 export async function invite(page: Page, browser: Browser, username: string): Promise<Page> {
   await page.goto('/huishouden');
-  await page.getByRole('button', { name: 'Uitnodigen' }).tap();
+  await page.getByRole('button', { name: 'Uitnodigen', exact: true }).tap();
   return join(browser, await newLink(page), username);
 }
 

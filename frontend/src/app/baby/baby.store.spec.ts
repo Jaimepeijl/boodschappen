@@ -263,6 +263,24 @@ describe('BabyStore', () => {
     expect((await Phone.open('offline')).ids).toEqual([]);
   });
 
+  it('zegt dat een onverstuurde registratie weg is als de oppas is verwijderd', async () => {
+    const sitting = { ...EMMA, sitter: true };
+    const phone = await Phone.open(JAIME);
+    await phone.overview([anEntry('oud')], sitting);
+    phone.store.add(anEntry('a'));
+    await phone.settle();
+    await phone.answer('PUT', 'a', null, 0);
+    const later = await Phone.open(JAIME);
+    const show = vi.spyOn(later.toasts, 'show');
+    expect(later.ids).toEqual(['a', 'oud']);
+    await later.answer('PUT', 'a', { code: 'NOT_FOUND' }, 404);
+    for (const request of later.http.match('/api/baby')) request.flush({ baby: null, entries: [] });
+    await later.settle();
+    expect(show.mock.calls[0][0]).toContain('Wat nog niet verstuurd was, is niet bewaard.');
+    expect(later.store.baby()).toBeNull();
+    expect(later.store.pending()).toEqual([]);
+  });
+
   it('verwijdert en herstelt zonder verbinding', async () => {
     const entry = anEntry('a');
     await Phone.ready([entry]);
