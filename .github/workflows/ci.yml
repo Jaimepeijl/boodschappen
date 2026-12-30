@@ -46,9 +46,27 @@ jobs:
       - run: npx ng test --watch=false
       - run: npm run build
 
+  # Each part has its own app, so they can run at the same time.
   e2e:
+    name: e2e (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: android
+            browsers: chromium
+            tests: --project=android
+          - part: iphone
+            # The first account is made in chromium.
+            browsers: chromium webkit
+            tests: --project=iphone
+          - part: herstel en back-ups
+            browsers: chromium
+            # Fills the database, so that there is something to restore.
+            tests: groceries --project=android
+            scripts: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -56,21 +74,21 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: e2e/package-lock.json
-      - name: Build and start the app, the same way as on the server
+      - name: Start the app, the same way as on the server, and install the test browsers
         run: |
           sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env.example > .env
+          (cd e2e && npm ci && npx playwright install --with-deps ${{ matrix.browsers }}) > browsers.log 2>&1 &
+          browsers=$!
           docker compose up -d --build --wait
-      - name: Install the test browsers
-        working-directory: e2e
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium webkit
+          wait "$browsers" || { cat browsers.log; exit 1; }
       - name: Test in the browser
         working-directory: e2e
-        run: npx playwright test
+        run: npx playwright test ${{ matrix.tests }}
       - name: Test recovery after an outage
+        if: matrix.scripts
         run: bash e2e/recovery.sh
       - name: Test making and restoring backups
+        if: matrix.scripts
         run: bash e2e/backup.sh
       - name: Show the logs
         if: failure()
