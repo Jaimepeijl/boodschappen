@@ -29,6 +29,8 @@ import { Toast } from './toast';
   `,
   styles: `
     dialog {
+      /* A panel covers the bars of the page. */
+      --bars: 0px;
       width: 100%;
       max-width: 640px;
       max-height: 90dvh;

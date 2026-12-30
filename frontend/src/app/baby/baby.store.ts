@@ -57,6 +57,7 @@ export class BabyStore {
   /** Shown after sending; the first one is enough. */
   private refusal?: string;
   private opened = opening();
+  private asked = opening();
 
   readonly baby = computed<Baby | null>(() => this.copy().baby);
   readonly pending = this._pending.asReadonly();
@@ -83,16 +84,25 @@ export class BabyStore {
     return this.opened.promise;
   }
 
+  /** Resolves when the server has been asked, also when that failed. Needs a confirmed session. */
+  get answered(): Promise<void> {
+    return this.asked.promise;
+  }
+
   /** Nothing of this user stays in memory. */
   close(): void {
     clearTimeout(this.retry);
+    if (this.owner) {
+      // Not before the first user: a page can already be waiting for that.
+      this.opened = opening();
+      this.asked = opening();
+    }
     this.owner = undefined;
     this.copy.set(NOTHING);
     this._pending.set([]);
     this.failures.set(0);
     this.refusal = undefined;
     this.runs.clear();
-    this.opened = opening();
   }
 
   /** With what this phone stored for this user. */
@@ -106,6 +116,12 @@ export class BabyStore {
   /** First sending, then the changes of others. */
   async catchUp(): Promise<void> {
     await this.send();
+    await this.refresh();
+  }
+
+  /** Needs a connection, and a manager of the household. */
+  async configure(name: string, enabled: boolean): Promise<void> {
+    await firstValueFrom(this.http.put('/api/baby', { name, enabled }));
     await this.refresh();
   }
 
@@ -274,6 +290,8 @@ export class BabyStore {
       if (this.sending) this.outdated = true;
     } catch {
       // The phone keeps showing what it knows, and asks again when the connection returns.
+    } finally {
+      if (owner === this.owner) this.asked.resolve();
     }
   }
 

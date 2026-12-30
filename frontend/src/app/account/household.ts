@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { BabySettings } from '../baby/baby-settings';
 import { errorCode, errorMessage } from '../common/errors';
 import { Icon } from '../common/icon';
 import { ShareLink } from '../common/share-link';
@@ -36,7 +37,7 @@ export interface NewLink {
 
 @Component({
   selector: 'app-household',
-  imports: [DatePipe, Icon, InstallCard, RouterLink, ShareLink, Sheet, Toast],
+  imports: [BabySettings, DatePipe, Icon, InstallCard, RouterLink, ShareLink, Sheet, Toast],
   templateUrl: './household.html',
 })
 export class HouseholdPage {

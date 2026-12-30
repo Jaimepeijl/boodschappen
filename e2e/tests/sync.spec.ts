@@ -1,6 +1,5 @@
 import { type Browser, expect, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { add, chooseStore, createList, createStore, expectGoodPage, invite, join, login, newLink, test, unique, waitForServiceWorker } from './helpers';
+import { add, chooseStore, createList, createStore, expectGoodPage, invite, join, login, newLink, sql, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
 
@@ -86,11 +85,6 @@ async function expectSame(phones: Page[], id: string): Promise<void> {
     }
   }).toPass({ timeout: 10_000 });
 }
-
-const sql = (query: string) =>
-  execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'boodschappen', '-Atc', query], { cwd: '..' })
-    .toString()
-    .trim();
 
 async function setDetail(page: Page, product: string, field: string, value: string): Promise<void> {
   await page.getByRole('button', { name: `Details van ${product}` }).tap();

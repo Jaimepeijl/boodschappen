@@ -72,7 +72,10 @@ export class UpdateService {
   /** Half a word in a field is not saved anywhere yet. */
   private typing(): boolean {
     const field = this.document.activeElement;
-    return field instanceof HTMLInputElement && field.value !== '';
+    return (
+      (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+      field.value !== ''
+    );
   }
 
   private async reloadSafely(allowed: () => boolean): Promise<void> {

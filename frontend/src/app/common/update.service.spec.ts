@@ -94,8 +94,8 @@ describe('UpdateService', () => {
     },
   );
 
-  it('laat staan wat je nog aan het typen was', async () => {
-    const field = document.body.appendChild(document.createElement('input'));
+  it.each(['input', 'textarea'] as const)('laat staan wat je nog typt in een %s', async (tag) => {
+    const field = document.body.appendChild(document.createElement(tag));
     field.focus();
     field.value = 'Mel';
     await ready();

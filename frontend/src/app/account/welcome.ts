@@ -3,7 +3,7 @@ import { Component, computed, inject, input, OnInit, signal } from '@angular/cor
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../common/errors';
-import { rememberLastList } from '../common/storage';
+import { rememberBabyOpen, rememberLastList } from '../common/storage';
 import { StatusService } from '../status/status.service';
 import { SessionService } from './session.service';
 
@@ -144,6 +144,7 @@ export class Welcome implements OnInit {
         this.http.post<{ listId: string | null }>(`/api/links/${this.token()}/accept`, values),
       );
       rememberLastList(listId);
+      if (listId) rememberBabyOpen(false);
       await this.session.load();
       await this.router.navigateByUrl('/', { replaceUrl: true });
     } catch (error) {

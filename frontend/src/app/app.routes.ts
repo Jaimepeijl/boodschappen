@@ -3,8 +3,9 @@ import { authGuard, guestGuard } from './account/auth.guard';
 import { HouseholdPage } from './account/household';
 import { Login } from './account/login';
 import { Welcome } from './account/welcome';
+import { babyGuard } from './baby/baby.guard';
 import { CategoriesPage } from './catalog/categories-page';
-import { lastList } from './common/storage';
+import { isBabyOpen, lastList } from './common/storage';
 import { ListPage } from './lists/list';
 import { Lists } from './lists/lists';
 import { StorePage } from './stores/store-page';
@@ -48,9 +49,17 @@ export const routes: Routes = [
   { path: 'lijsten', component: Lists, canActivate: [authGuard], title: 'Lijsten · WaterPeijl' },
   { path: 'lijsten/:id', component: ListPage, canActivate: [authGuard], title: 'WaterPeijl' },
   {
+    path: 'baby',
+    // Kept out of the first download; the service worker fetches it in advance.
+    loadComponent: () => import('./baby/baby-page').then((file) => file.BabyPage),
+    canActivate: [authGuard, babyGuard],
+    title: 'Baby · WaterPeijl',
+  },
+  {
     path: '',
     pathMatch: 'full',
     redirectTo: () => {
+      if (isBabyOpen()) return '/baby';
       const id = lastList();
       return id ? `/lijsten/${id}` : '/lijsten';
     },

@@ -1,6 +1,7 @@
 import type { User } from '../account/session.service';
 
 const LAST_LIST = 'laatste-lijst';
+const LAST_SCREEN = 'laatste-scherm';
 const STORE = 'supermarkt';
 const DISMISSED_TRIP = 'samen-gesloten';
 const SOMEDAY = 'ooit-open';
@@ -28,6 +29,10 @@ function write(key: string, value: string | null): void {
 export const lastList = () => read(LAST_LIST);
 export const rememberLastList = (id: string | null) => write(LAST_LIST, id);
 
+/** Whether the app starts with the baby. Set it only when somebody opens a page. */
+export const isBabyOpen = () => read(LAST_SCREEN) === 'baby';
+export const rememberBabyOpen = (open: boolean) => write(LAST_SCREEN, open ? 'baby' : null);
+
 export const storedStore = () => read(STORE);
 export const rememberStore = (id: string | null) => write(STORE, id);
 
@@ -44,7 +49,7 @@ export const rememberInstallOfferClosed = () => write(INSTALL_OFFER, 'ja');
 
 /** After logging out the next user starts without the choices of this one. */
 export function forgetChoices(): void {
-  for (const key of [LAST_LIST, STORE, DISMISSED_TRIP, SOMEDAY]) write(key, null);
+  for (const key of [LAST_LIST, LAST_SCREEN, STORE, DISMISSED_TRIP, SOMEDAY]) write(key, null);
 }
 
 /** Who used the app last, to open it without a connection. */

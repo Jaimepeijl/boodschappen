@@ -3,6 +3,7 @@ import { RouterLink, RouterOutlet } from '@angular/router';
 import { InstallService } from './account/install';
 import { SessionService } from './account/session.service';
 import { BabyStore } from './baby/baby.store';
+import { PartBar } from './baby/part-bar';
 import { Icon } from './common/icon';
 import { LiveService } from './common/live.service';
 import { LocalDb } from './common/local-db';
@@ -13,7 +14,8 @@ import { TripStore } from './trips/trip.store';
 import { StatusService } from './status/status.service';
 
 @Component({
-  imports: [Icon, RouterLink, RouterOutlet],
+  imports: [Icon, PartBar, RouterLink, RouterOutlet],
+  host: { '[class.has-parts]': 'hasParts()' },
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -23,6 +25,12 @@ export class App {
   protected readonly session = inject(SessionService);
 
   private readonly unsent = inject(Unsent);
+  private readonly baby = inject(BabyStore);
+
+  /** Groceries and baby; without the baby there is nothing to switch between. */
+  protected readonly hasParts = computed(
+    () => !!this.session.user() && !!this.baby.baby()?.enabled,
+  );
   private readonly db = inject(LocalDb);
 
   /** Nothing as long as everything works. */
@@ -41,17 +49,16 @@ export class App {
     inject(UpdateService);
     const lists = inject(ListStore);
     const trips = inject(TripStore);
-    const baby = inject(BabyStore);
     inject(LiveService).start({
       list: (id, revision) => lists.changed(id, revision),
       // Signals may have been missed, also about trips and the baby.
       lists: () => {
         void lists.sync();
         void trips.refresh();
-        void baby.refresh();
+        void this.baby.refresh();
       },
       trips: () => void trips.refresh(),
-      baby: () => void baby.refresh(),
+      baby: () => void this.baby.refresh(),
     });
   }
 }

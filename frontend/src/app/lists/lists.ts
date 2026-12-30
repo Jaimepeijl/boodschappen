@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { InstallOffer } from '../account/install';
 import { SessionService } from '../account/session.service';
 import { errorMessage, NO_CONNECTION } from '../common/errors';
+import { rememberBabyOpen } from '../common/storage';
 import { Toast } from '../common/toast';
 import { StatusService } from '../status/status.service';
 import { ListStore } from './list.store';
@@ -74,6 +75,10 @@ export class Lists {
   );
   protected readonly createError = signal('');
   protected readonly busy = signal(false);
+
+  constructor() {
+    rememberBabyOpen(false);
+  }
 
   protected async create(event: Event): Promise<void> {
     event.preventDefault();

@@ -1,0 +1,116 @@
+@if (store.baby(); as baby) {
+  <h1>{{ baby.name }}</h1>
+  @if (store.entries().length) {
+    <dl>
+      @for (line of summary(); track line.name) {
+        <div>
+          <dt>{{ line.name }}</dt>
+          <dd>{{ line.value }}</dd>
+        </div>
+      }
+    </dl>
+    @if (totals(); as totals) {
+      <p class="muted">Vandaag: {{ totals }}</p>
+    }
+  } @else {
+    <p>Nog niets bijgehouden</p>
+  }
+
+  <section class="record" aria-label="Bijhouden">
+    <div>
+      @for (feeding of feedings; track feeding.detail) {
+        <button
+          type="button"
+          [attr.aria-label]="feeding.full + (feeding.detail === next() ? ', volgende' : '')"
+          (click)="record('VOEDING', feeding.detail)"
+        >
+          {{ feeding.name }}
+          @if (feeding.detail === next()) {
+            <small>volgende</small>
+          }
+        </button>
+      }
+    </div>
+    <div>
+      @for (nappy of nappies; track nappy.detail) {
+        <button
+          type="button"
+          [attr.aria-label]="nappy.full"
+          (click)="record('LUIER', nappy.detail)"
+        >
+          {{ nappy.name }}
+        </button>
+      }
+    </div>
+    <div>
+      <button type="button" class="wide" (click)="sleepOrWake()">
+        {{ sleeping().length ? 'Wakker' : 'Slaapt' }}
+      </button>
+      <button type="button" aria-label="Notitie schrijven" (click)="writeNote()">Notitie</button>
+    </div>
+  </section>
+
+  <p class="hidden-text" role="status">
+    @if (recorded(); as entry) {
+      {{ describe(entry) }}, bijgehouden
+    }
+  </p>
+  @if (recorded(); as entry) {
+    <section #recordedRow class="recorded" aria-label="Net bijgehouden">
+      <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ entry }" />
+      <div class="chips">
+        @for (amount of amounts(); track amount) {
+          <button
+            type="button"
+            [attr.aria-pressed]="amount === entry.amountMl"
+            (click)="store.change(entry, { amountMl: amount })"
+          >
+            {{ amount }} ml
+          </button>
+        }
+        <button type="button" (click)="earlier(5)">5 min eerder</button>
+        <button type="button" (click)="earlier(15)">15 min eerder</button>
+        <button type="button" (click)="open(entry.id, true)">Notitie</button>
+        <button type="button" (click)="undo()">Ongedaan maken</button>
+      </div>
+    </section>
+  }
+
+  @for (day of days(); track day.name) {
+    <h2>{{ day.name }}</h2>
+    <ul class="rows">
+      @for (entry of day.entries; track entry.id) {
+        <li><ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ entry }" /></li>
+      }
+    </ul>
+  }
+
+  @if (details(); as details) {
+    <app-entry-details
+      [entry]="details.entry"
+      [isNew]="details.isNew"
+      [writing]="details.writing"
+      (closed)="closeDetails()"
+    />
+  }
+}
+<app-toast />
+
+<ng-template #row let-given="entry">
+  @let entry = asEntry(given);
+  <button type="button" class="entry" (click)="open(entry.id)">
+    <span class="time">{{ clock(entry.startedAt) }}</span>
+    <span class="text">
+      {{ describe(entry) }}
+      @if (entry.note) {
+        <span class="note">{{ entry.note }}</span>
+      }</span
+    >&ngsp;
+    @if (waiting().has(entry.id)) {
+      <span class="waiting"
+        ><app-icon name="klok" /><span class="hidden-text">nog niet verstuurd</span></span
+      >
+    }
+    <small>{{ entry.by }}</small>
+  </button>
+</ng-template>

@@ -6,7 +6,7 @@ import { CatalogStore, Group } from '../catalog/catalog.store';
 import { Icon } from '../common/icon';
 import { ProductIcon } from '../common/product-icon';
 import { Sheet } from '../common/sheet';
-import { isSomedayOpen, rememberSomedayOpen } from '../common/storage';
+import { isSomedayOpen, rememberBabyOpen, rememberSomedayOpen } from '../common/storage';
 import { Toast } from '../common/toast';
 import { AddField } from './add-field';
 import { ItemDetails } from './item-details';
@@ -74,6 +74,7 @@ export class ListPage {
   constructor() {
     effect(() => {
       const id = this.id();
+      rememberBabyOpen(false);
       untracked(() => void this.store.show(id));
     });
   }

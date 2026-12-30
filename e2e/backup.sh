@@ -80,6 +80,9 @@ echo terugzetten | in_other bash deploy/backup/restore.sh "backups/$hand" >"$WOR
 login "$OTHER_URL" || fail "inloggen lukt niet na terugzetten"
 api "$OTHER_URL" "/api/lists/$list" | grep -q 'Back-uptest' || fail "de lijst is niet terug"
 [[ "$(sql other)" == "$numbers" ]] || fail "andere aantallen na terugzetten: $(sql other)"
+baby='select count(*), md5(string_agg(e::text, e.id::text order by e.id)) from baby_entry e'
+entries() { "$@" exec -T postgres psql -U boodschappen -Atc "$baby"; }
+[[ "$(entries other)" == "$(entries docker compose)" ]] || fail "andere babyregistraties na terugzetten"
 ls "$WORK/backups" | grep -q '^hand-' || fail "geen back-up gemaakt voor het terugzetten"
 version='select max(version::int) from flyway_schema_history where success'
 [[ "$(other exec -T postgres psql -U boodschappen -Atc "$version")" == "$(docker compose exec -T postgres psql -U boodschappen -Atc "$version")" ]] ||

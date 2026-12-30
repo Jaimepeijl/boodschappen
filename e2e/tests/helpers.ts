@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, type Browser, expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 
 export const MANAGER = 'beheerder';
 export const PASSWORD = 'alleen-om-te-testen';
@@ -14,7 +15,22 @@ export async function login(page: Page, username = MANAGER, password = PASSWORD)
   await page.getByLabel('Gebruikersnaam').fill(username);
   await page.getByLabel('Wachtwoord').fill(password);
   await page.getByRole('button', { name: 'Inloggen' }).tap();
-  await expect(page.getByRole('navigation')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible();
+}
+
+export const sql = (query: string) =>
+  execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'boodschappen', '-qAtc', query], { cwd: '..' })
+    .toString()
+    .trim();
+
+/** A manager of a new household, for what would be in the way of the other tests. Returns the username. */
+export function createHousehold(): string {
+  const username = unique('ouder');
+  sql(`with home as (insert into household (id, name) values (gen_random_uuid(), 'Babygezin') returning id),
+    person as (insert into app_user (id, username, display_name, password_hash)
+      select gen_random_uuid(), '${username}', 'Jaime', password_hash from app_user where username = '${MANAGER}' returning id)
+    insert into household_member (user_id, household_id, role) select person.id, home.id, 'BEHEERDER' from person, home`);
+  return username;
 }
 
 /** Someone else with their own phone, who opens a link and makes an account. */
@@ -26,7 +42,7 @@ export async function join(browser: Browser, link: string, username: string): Pr
   await page.getByLabel(/^Wachtwoord/).fill(PASSWORD);
   await expectGoodPage(page);
   await page.getByRole('button', { name: 'Account maken' }).tap();
-  await expect(page.getByRole('navigation')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible();
   joined.push(page);
   return page;
 }

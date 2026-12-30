@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { provideServiceWorker } from '@angular/service-worker';
 import Dexie from 'dexie';
 import { User } from './account/session.service';
 import { routes } from './app.routes';
@@ -118,6 +119,18 @@ export class TestApp {
 
   private constructor(readonly harness: RouterTestingHarness) {}
 
+  /** The real pages; only the server and the service worker are replaced. */
+  static configure(): void {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(withInterceptors([apiInterceptor])),
+        provideHttpClientTesting(),
+        provideServiceWorker('sw.js', { enabled: false }),
+      ],
+    });
+  }
+
   /** With `keep` this is the app being opened again on the same phone. */
   static async open(
     url: string,
@@ -129,13 +142,7 @@ export class TestApp {
       localStorage.clear();
       await clearDatabases();
     }
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter(routes, withComponentInputBinding()),
-        provideHttpClient(withInterceptors([apiInterceptor])),
-        provideHttpClientTesting(),
-      ],
-    });
+    TestApp.configure();
     const app = new TestApp(await RouterTestingHarness.create());
     void app.harness.navigateByUrl(url);
     await app.settle();

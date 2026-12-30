@@ -65,6 +65,9 @@
       }
     }
   </section>
+  @if (isManager()) {
+    <section><app-baby-settings /></section>
+  }
 }
 @if (session.user(); as user) {
   <app-install-card />

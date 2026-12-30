@@ -106,7 +106,7 @@ test('de beheerder helpt met een nieuw wachtwoord', async ({ page, browser }) =>
   await phone.goto(link);
   await phone.getByLabel(/^Wachtwoord/).fill('nieuw-om-te-testen');
   await phone.getByRole('button', { name: 'Wachtwoord opslaan' }).tap();
-  await expect(phone.getByRole('navigation')).toBeVisible();
+  await expect(phone.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible();
 
   await tom.goto('/huishouden');
   await expect(tom.getByRole('heading', { name: 'Inloggen' })).toBeVisible();
@@ -125,7 +125,7 @@ test('vraagt zonder verbinding niet om opnieuw in te loggen', async ({ page, con
   await page.reload();
   await expect(page.getByTestId('status')).toHaveText('Geen verbinding');
   await expect(page.getByRole('heading', { name: 'Lijsten', exact: true })).toBeVisible();
-  await expect(page.getByRole('navigation')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByTestId('status')).toHaveText('', { timeout: 20_000 });
   await expect(page.getByRole('heading', { name: 'Nieuwe lijst' })).toBeVisible();
