@@ -68,7 +68,8 @@ class ListController {
 		Details list = lists.find(id);
 		boolean ownHousehold = access.isMember(list.householdId(), user.id());
 		return new ShoppingList(id, list.name(), list.type(), role, list.revision(), ownHousehold,
-				catalog.categories(list.householdId(), list.type().name()), items.visible(id));
+				catalog.categories(list.householdId(), list.type().name()), catalog.order(list.householdId(), list.type().name()),
+				items.visible(id));
 	}
 
 	@PatchMapping("/{id}")
@@ -104,7 +105,7 @@ class ListController {
 	}
 
 	record ShoppingList(UUID id, String name, ListType type, ListRole role, long revision, boolean ownHousehold, List<Category> categories,
-			List<Item> items) {
+			List<String> categoryOrder, List<Item> items) {
 	}
 
 }

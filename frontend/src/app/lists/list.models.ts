@@ -25,6 +25,8 @@ export interface ShoppingList {
   ownHousehold: boolean;
   /** Own categories, and changes to the built-in ones. */
   categories: { id: string; name: string; icon: string | null }[];
+  /** The usual order of the household; empty as long as nobody has changed it. */
+  categoryOrder: string[];
   items: Item[];
 }
 
@@ -91,6 +93,7 @@ export const chosen = (
 export const complete = (list: ShoppingList): ShoppingList => ({
   ...list,
   categories: list.categories ?? [],
+  categoryOrder: list.categoryOrder ?? [],
   items: list.items.map((item) => ({
     ...item,
     section: item.section ?? 'NU',

@@ -481,6 +481,7 @@ describe('Lijst', () => {
     await app.click('Lijst delen en instellen');
     const sharing = {
       sharedWithHousehold: true,
+      household: ['Tom'],
       members: [{ id: 'u3', displayName: 'Gast', role: 'BEWERKEN' }],
       invitations: [],
     };
@@ -594,11 +595,37 @@ describe('Lijst', () => {
     expect(open(app)).toEqual(['Melk']);
   });
 
+  it('toont met welke huisgenoten de lijst gedeeld is', async () => {
+    const app = await openList(list([]));
+    await app.click('Lijst delen en instellen');
+    const sharing = {
+      sharedWithHousehold: true,
+      household: ['Oma', 'Tom'],
+      members: [],
+      invitations: [],
+    };
+    const names = () =>
+      [...app.page.querySelectorAll('[aria-label="Huisgenoten"] li')].map((row) => row.textContent);
+    await app.answer('GET', '/api/lists/7/members', sharing);
+    expect(names()).toEqual(['Oma', 'Tom']);
+    app.input('shared').click();
+    await app.settle();
+    await app.answer('PATCH', '/api/lists/7', null, 204);
+    await app.answer('GET', '/api/lists/7/members', {
+      ...sharing,
+      sharedWithHousehold: false,
+      household: [],
+    });
+    expect(names()).toEqual([]);
+    expect(app.text).not.toContain('Er zit nog niemand anders');
+  });
+
   it('deelt een lijst met iemand buiten het gezin', async () => {
     const app = await openList(list([]));
     await app.click('Lijst delen en instellen');
     await app.answer('GET', '/api/lists/7/members', {
       sharedWithHousehold: true,
+      household: ['Tom'],
       members: [{ id: 'u3', displayName: 'Gast', role: 'BEKIJKEN' }],
       invitations: [],
     });
@@ -613,6 +640,7 @@ describe('Lijst', () => {
     });
     await app.answer('GET', '/api/lists/7/members', {
       sharedWithHousehold: true,
+      household: ['Tom'],
       members: [],
       invitations: [],
     });

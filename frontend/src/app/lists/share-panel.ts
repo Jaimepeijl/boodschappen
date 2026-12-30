@@ -18,6 +18,8 @@ interface Guest {
 
 interface Sharing {
   sharedWithHousehold: boolean;
+  /** Names of the others in the household who can use the list. */
+  household: string[];
   members: Guest[];
   invitations: Invitation[];
 }
@@ -44,6 +46,17 @@ interface Sharing {
         />
         Delen met je huishouden</label
       >
+      @if (sharing.sharedWithHousehold) {
+        @if (sharing.household.length) {
+          <ul class="rows" aria-label="Huisgenoten">
+            @for (name of sharing.household; track $index) {
+              <li>{{ name }}</li>
+            }
+          </ul>
+        } @else {
+          <p class="muted">Er zit nog niemand anders in je huishouden.</p>
+        }
+      }
       <h3>Buiten je huishouden</h3>
       <ul class="rows">
         @for (member of sharing.members; track member.id) {

@@ -1,0 +1,37 @@
+<ul class="rows" cdkDropList cdkDropListLockAxis="y" (cdkDropListDropped)="dropped($event)">
+  @for (category of shown(); track category.id) {
+    <li cdkDrag>
+      <span class="handle" cdkDragHandle aria-hidden="true"><app-icon name="slepen" /></span>
+      @if (category.icon) {
+        <app-product-icon [name]="category.icon" />
+      }
+      <span class="grow">{{ category.name }}</span>
+      <button
+        type="button"
+        class="icon-button"
+        [attr.aria-label]="category.name + ' wijzigen'"
+        (click)="editingId.set(category.id)"
+      >
+        <app-icon name="meer" />
+      </button>
+    </li>
+  }
+</ul>
+@if (editing(); as category) {
+  <app-category-panel
+    [type]="type()"
+    [category]="category"
+    [store]="store()"
+    (closed)="editingId.set(null)"
+  >
+    <div class="actions">
+      <button type="button" [disabled]="place() === 0" (click)="move(-1)">Omhoog</button>
+      <button type="button" [disabled]="place() === shown().length - 1" (click)="move(1)">
+        Omlaag
+      </button>
+    </div>
+    <p class="muted" role="status">
+      {{ category.name }}, plaats {{ place() + 1 }} van {{ shown().length }}
+    </p>
+  </app-category-panel>
+}

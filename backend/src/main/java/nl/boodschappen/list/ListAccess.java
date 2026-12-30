@@ -1,5 +1,6 @@
 package nl.boodschappen.list;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import nl.boodschappen.account.CurrentUser;
@@ -53,6 +54,16 @@ public class ListAccess {
 
 	public boolean mayView(UUID listId, UUID userId) {
 		return role(listId, userId).isPresent();
+	}
+
+	/** The household members who can use this list, without the user who asks. */
+	List<String> householdNames(UUID listId, UUID userId) {
+		return jdbc.sql("""
+				select u.display_name from shopping_list l
+				  join household_member h on h.household_id = l.household_id
+				  join app_user u on u.id = h.user_id
+				where l.id = ? and l.shared_with_household and u.id <> ?
+				order by lower(u.display_name)""").params(listId, userId).query(String.class).list();
 	}
 
 	private Optional<ListRole> role(UUID listId, UUID userId) {

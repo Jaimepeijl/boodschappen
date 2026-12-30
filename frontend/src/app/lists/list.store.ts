@@ -376,6 +376,13 @@ export class ListStore implements QueueListener {
     await this.sync();
   }
 
+  /** Shows at once; the lists follow, for guests as well. */
+  async saveOrder(listType: ListType, categoryOrder: string[]): Promise<void> {
+    await firstValueFrom(this.http.put('/api/catalog/order', { listType, categoryOrder }));
+    this.catalog.learnOrder(listType, categoryOrder);
+    void this.sync();
+  }
+
   move(item: Item, section: Section): void {
     this.change(item, { section });
     const place = section === 'OOIT' ? 'bij Ooit' : 'weer op de lijst';

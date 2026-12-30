@@ -1,6 +1,7 @@
 package nl.boodschappen.catalog;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import nl.boodschappen.account.CurrentUser;
 import nl.boodschappen.catalog.HouseholdCatalog.Bought;
@@ -42,8 +43,8 @@ class CatalogController {
 	Catalog all(@AuthenticationPrincipal CurrentUser user) {
 		return access.householdOf(user.id())
 			.map(household -> new Catalog(catalog.products(household), catalog.bought(user.id()), catalog.categories(household),
-					stores.of(household)))
-			.orElseGet(() -> new Catalog(List.of(), catalog.bought(user.id()), List.of(), List.of()));
+					catalog.orders(household), stores.of(household)))
+			.orElseGet(() -> new Catalog(List.of(), catalog.bought(user.id()), List.of(), Map.of(), List.of()));
 	}
 
 	@PutMapping("/categories/{id}")
@@ -63,13 +64,28 @@ class CatalogController {
 		catalog.delete(access.requireHousehold(user), id);
 	}
 
+	/** The usual order, for lists without a supermarket and supermarkets without an order of their own. */
+	@PutMapping("/order")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void order(@RequestBody OrderChange input, @AuthenticationPrincipal CurrentUser user) {
+		UUID household = access.requireHousehold(user);
+		if (input.listType() == null) {
+			throw ApiException.badRequest("LIST_TYPE_INVALID");
+		}
+		catalog.saveOrder(household, input.listType().name(), input.categoryOrder());
+	}
+
 	enum ListType {
 
 		BOODSCHAPPEN, ALGEMEEN
 
 	}
 
-	record Catalog(List<Product> products, List<Bought> bought, List<Category> categories, List<Store> stores) {
+	record Catalog(List<Product> products, List<Bought> bought, List<Category> categories, Map<String, List<String>> orders,
+			List<Store> stores) {
+	}
+
+	record OrderChange(ListType listType, List<String> categoryOrder) {
 	}
 
 	record CategoryChange(ListType listType, String name, String icon) {

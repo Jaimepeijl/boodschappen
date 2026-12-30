@@ -110,6 +110,12 @@ select {
     right 12px center;
   background-size: 6px 6px;
   background-repeat: no-repeat;
+
+  // Browsers also show the focus ring after a tap, so a dropdown only gets a darker border.
+  &:focus-visible {
+    outline-width: 2px;
+    outline-offset: -2px;
+  }
 }
 
 input::placeholder {

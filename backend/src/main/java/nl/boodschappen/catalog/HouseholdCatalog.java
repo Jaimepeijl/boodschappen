@@ -1,9 +1,13 @@
 package nl.boodschappen.catalog;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import nl.boodschappen.common.ApiException;
 import nl.boodschappen.list.HouseholdLock;
 import nl.boodschappen.list.ListAccess;
@@ -24,6 +28,9 @@ public class HouseholdCatalog {
 	private static final Pattern CODE = Pattern.compile("[a-z0-9-]{1,40}");
 
 	private static final int MAX_BOUGHT = 500;
+
+	/** A household can add any number of categories for general lists. */
+	private static final int MAX_ORDER = 500;
 
 	private final JdbcClient jdbc;
 
@@ -46,6 +53,18 @@ public class HouseholdCatalog {
 			throw ApiException.badRequest("CATEGORY_INVALID");
 		}
 		return raw;
+	}
+
+	/** An order of categories, each at most once. */
+	public static String[] codes(List<String> order, int max) {
+		if (order == null || order.size() > max) {
+			throw ApiException.badRequest("CATEGORY_INVALID");
+		}
+		List<String> codes = order.stream().map(HouseholdCatalog::code).toList();
+		if (codes.stream().anyMatch(Objects::isNull) || new HashSet<>(codes).size() < codes.size()) {
+			throw ApiException.badRequest("CATEGORY_INVALID");
+		}
+		return codes.toArray(String[]::new);
 	}
 
 	public Optional<Choice> remembered(UUID householdId, String listType, String nameKey) {
@@ -108,6 +127,33 @@ public class HouseholdCatalog {
 			.param(householdId)
 			.query(Category.class)
 			.list();
+	}
+
+	/** Empty as long as nobody has changed it. */
+	public List<String> order(UUID householdId, String listType) {
+		return orders(householdId).getOrDefault(listType, List.of());
+	}
+
+	/** By kind of list. */
+	Map<String, List<String>> orders(UUID householdId) {
+		return jdbc.sql("select list_type, category_order from household_category_order where household_id = ?")
+			.param(householdId)
+			.query((row, i) -> Map.entry(row.getString("list_type"), List.of((String[]) row.getArray("category_order").getArray())))
+			.list()
+			.stream()
+			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+	}
+
+	@Transactional
+	void saveOrder(UUID householdId, String listType, List<String> order) {
+		String[] codes = codes(order, MAX_ORDER);
+		household.lock(householdId);
+		jdbc.sql("""
+				insert into household_category_order (household_id, list_type, category_order) values (?, ?, cast(? as text[]))
+				on conflict (household_id, list_type) do update set category_order = excluded.category_order""")
+			.params(householdId, listType, codes)
+			.update();
+		showOnLists(householdId, listType);
 	}
 
 	List<Product> products(UUID householdId) {

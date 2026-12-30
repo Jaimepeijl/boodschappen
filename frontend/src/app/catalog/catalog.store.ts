@@ -52,6 +52,8 @@ export interface Catalog {
   /** Most bought first. */
   bought: Bought[];
   categories: HouseholdCategory[];
+  /** The usual order, for the kinds of lists where the household has changed it. */
+  orders: Partial<Record<ListType, string[]>>;
   stores: Store[];
 }
 
@@ -78,7 +80,7 @@ export interface Group {
   rows: Row[];
 }
 
-const EMPTY: Catalog = { products: [], bought: [], categories: [], stores: [] };
+const EMPTY: Catalog = { products: [], bought: [], categories: [], orders: {}, stores: [] };
 const OTHER = CATEGORIES.find(({ id }) => id === 'overig')!;
 const MAX_SUGGESTIONS = 5;
 const MAX_FAVOURITES = 8;
@@ -112,16 +114,16 @@ export class CatalogStore {
 
   readonly ofHousehold = computed(() => this.catalog().categories);
 
-  /** The categories as the household sees them, without looking at one list. */
+  /** The categories in the order in which the household sees them, without looking at one list. */
   categoriesFor(type: ListType, store?: Store): Category[] {
     const own = this.ofHousehold().filter(({ listType }) => listType === type);
-    return categoriesOf(type, own, store);
+    return categoriesOf(type, own, this.catalog().orders[type] ?? [], store);
   }
 
   /** What this phone knew for the user; nothing after switching user or logging out. */
   restore(catalog?: Catalog): void {
     this.version++;
-    // An earlier version of the app did not know supermarkets.
+    // An earlier version of the app did not know supermarkets or the usual order.
     this.catalog.set(catalog ? { ...EMPTY, ...catalog } : EMPTY);
   }
 
@@ -160,6 +162,12 @@ export class CatalogStore {
     this.keep({ ...this.catalog(), stores });
   }
 
+  /** The server has confirmed a new usual order. */
+  learnOrder(type: ListType, order: string[]): void {
+    this.learned = ++this.version;
+    this.keep({ ...this.catalog(), orders: { ...this.catalog().orders, [type]: order } });
+  }
+
   private keep(catalog: Catalog): void {
     this.catalog.set(catalog);
     void this.db.saveCatalog(catalog);
@@ -173,17 +181,20 @@ export class CatalogStore {
 
   /** The categories to choose from, in the order in which they are shown. */
   categories(list: ShoppingList, store = this.storeFor(list)): Category[] {
-    const categories = categoriesOf(list.type, list.categories, store ?? undefined);
-    return store ? inOrder(categories, store.categoryOrder) : categories;
+    return categoriesOf(list.type, list.categories, list.categoryOrder, store ?? undefined);
   }
 
-  look(item: Item, list: ShoppingList, store = this.storeFor(list)): Look {
+  look(
+    item: Item,
+    list: ShoppingList,
+    store = this.storeFor(list),
+    categories = this.categories(list, store),
+  ): Look {
     const name = nameKey(item.name);
     const here = store?.products.find((product) => product.nameKey === name);
     const remembered = list.ownHousehold ? this.remembered().get(key(list.type, name)) : undefined;
     const found = list.type === 'BOODSCHAPPEN' ? categorize(item.name) : undefined;
     const id = here?.category ?? item.category ?? remembered?.category ?? found?.category;
-    const categories = this.categories(list, store);
     const category =
       categories.find((one) => one.id === id) ??
       (list.type === 'BOODSCHAPPEN' ? categories.find((one) => one.id === OTHER.id)! : null);
@@ -203,8 +214,10 @@ export class CatalogStore {
   }
 
   group(items: Item[], list: ShoppingList): Group[] {
-    const rows = items.map((item) => ({ item, look: this.look(item, list) }));
-    const groups: Group[] = this.categories(list).map((category) => ({
+    const store = this.storeFor(list);
+    const categories = this.categories(list, store);
+    const rows = items.map((item) => ({ item, look: this.look(item, list, store, categories) }));
+    const groups: Group[] = categories.map((category) => ({
       category,
       rows: rows.filter(({ look }) => look.category?.id === category.id),
     }));
@@ -260,18 +273,23 @@ export class CatalogStore {
   }
 }
 
-/** Built-in categories with the changes of the household and the store, or only its own ones. */
+/**
+ * Built-in categories with the changes of the household and the store, or only its own ones.
+ * In the order of the store, or else the usual order of the household.
+ */
 function categoriesOf(
   type: ListType,
   own: readonly { id: string; name: string; icon: string | null }[],
+  order: readonly string[],
   store?: Store,
 ): Category[] {
   if (type === 'ALGEMEEN') {
-    return own
+    const alphabetical = own
       .map((category) => ({ ...category, icon: category.icon ?? '' }))
       .sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    return listedFirst(alphabetical, order);
   }
-  return CATEGORIES.map((category) => {
+  const categories = CATEGORIES.map((category) => {
     const changed = own.find(({ id }) => id === category.id);
     const here = store?.categories.find(({ id }) => id === category.id);
     return {
@@ -280,6 +298,13 @@ function categoriesOf(
       icon: here?.icon ?? changed?.icon ?? category.icon,
     };
   });
+  return inOrder(inOrder(categories, order), store?.categoryOrder ?? []);
+}
+
+/** In this order; missing categories stay as they were, at the end. */
+export function listedFirst(categories: Category[], order: readonly string[]): Category[] {
+  const place = ({ id }: Category) => (order.includes(id) ? order.indexOf(id) : order.length);
+  return [...categories].sort((a, b) => place(a) - place(b));
 }
 
 /** Missing categories go right after the one that normally precedes them. */

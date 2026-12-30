@@ -182,6 +182,33 @@ class CatalogTest extends ApiTest {
 	}
 
 	@Test
+	void householdChoosesTheUsualOrder() {
+		String packing = createGeneralList(jaime);
+		Api guest = guest(jaime, week, "BEKIJKEN", "gast");
+		Api buur = otherManager("buur");
+		assertThat(jaime.get("/api/catalog").body().path("orders").size()).isZero();
+		assertThat(list(jaime, week).path("categoryOrder").size()).isZero();
+		assertThat(order(jaime, "BOODSCHAPPEN", List.of("dranken"))).isEqualTo(204);
+		assertThat(order(anna, "BOODSCHAPPEN", List.of("overig", "bakkerij"))).isEqualTo(204);
+		assertThat(jaime.get("/api/catalog").body().path("orders").toString()).isEqualTo("{\"BOODSCHAPPEN\":[\"overig\",\"bakkerij\"]}");
+		for (Api api : List.of(anna, guest)) {
+			assertThat(list(api, week).path("categoryOrder").toString()).isEqualTo("[\"overig\",\"bakkerij\"]");
+			assertThat(list(api, week).path("revision").asLong()).isEqualTo(2);
+		}
+		assertThat(list(jaime, packing).path("categoryOrder").size()).isZero();
+		assertThat(list(jaime, packing).path("revision").asLong()).isZero();
+
+		assertThat(buur.get("/api/catalog").body().path("orders").size()).isZero();
+		assertThat(order(guest, "BOODSCHAPPEN", List.of("baby"))).isEqualTo(404);
+		assertThat(order(browser(), "BOODSCHAPPEN", List.of("baby"))).isEqualTo(401);
+		assertThat(order(jaime, "ONZIN", List.of("baby"))).isEqualTo(400);
+		for (List<String> wrong : List.of(List.of("baby", "baby"), List.of("Baby"), List.of(""))) {
+			assertThat(order(jaime, "BOODSCHAPPEN", wrong)).isEqualTo(400);
+		}
+		assertThat(order(jaime, "BOODSCHAPPEN", null)).isEqualTo(400);
+	}
+
+	@Test
 	void refusesInvalidCategories() {
 		String clothes = UUID.randomUUID().toString();
 		put(jaime, clothes, "ALGEMEEN", "Kleding", null);
@@ -230,6 +257,12 @@ class CatalogTest extends ApiTest {
 			succeeded += action.apply(i).status() == 200 ? 1 : 0;
 		}
 		return succeeded;
+	}
+
+	private static int order(Api api, String type, List<String> order) {
+		var body = new java.util.HashMap<String, Object>(Map.of("listType", type));
+		body.put("categoryOrder", order);
+		return api.send("PUT", "/api/catalog/order", body).status();
 	}
 
 	private static int put(Api api, String id, String type, String name, String icon) {

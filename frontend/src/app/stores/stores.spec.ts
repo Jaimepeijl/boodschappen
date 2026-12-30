@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
 import { CatalogStore, inOrder } from '../catalog/catalog.store';
 import { CATEGORIES } from '../catalog/categories';
+import { CategoryOrder } from '../catalog/category-order';
 import { LocalDb } from '../common/local-db';
 import { ListStore } from '../lists/list.store';
 import { aCatalog, aList, ANNA, anItem, aStore, GUEST, JAIME, TestApp } from '../testing';
-import { StorePage } from './store-page';
 
 const OPERATIONS = '/api/lists/7/operations';
 const lists = () => TestBed.inject(ListStore);
@@ -90,6 +91,21 @@ describe('Supermarkt kiezen op de lijst', () => {
     void TestBed.inject(SessionService).logout();
     await app.answer('POST', '/api/logout');
     expect(localStorage.length).toBe(0);
+  });
+
+  it('volgt zonder eigen volgorde van de supermarkt die van het huishouden', async () => {
+    const categoryOrder = orderOf('zuivel-eieren', 'dranken');
+    const fresh = aStore('s3', 'Nieuw');
+    const app = await TestApp.openLists(
+      [{ ...groceries(), categoryOrder }],
+      aCatalog({ stores: [village, fresh], orders: { BOODSCHAPPEN: categoryOrder } }),
+    );
+    const usual = ['Zuivel & eieren', 'Dranken', 'Bakkerij'];
+    expect(shown().map(([name]) => name)).toEqual(usual);
+    await choose(app, 'Nieuw');
+    expect(shown().map(([name]) => name)).toEqual(usual);
+    await choose(app, 'Dorpsstraat');
+    expect(shown().map(([name]) => name)).toEqual(['Dranken', 'Bakkerij', 'Zuivel & eieren']);
   });
 
   it('is er niet op andere lijsten en niet voor een gast', async () => {
@@ -361,7 +377,8 @@ describe('Pagina Supermarkten', () => {
   it('bewaart de volgorde na slepen, en herstelt die als dat mislukt', async () => {
     const app = await openPage('/supermarkten/s1');
     expect(rows(app).slice(0, 3)).toEqual(['Dranken', 'Bakkerij', 'Groente & fruit']);
-    const page = app.harness.routeDebugElement!.componentInstance as StorePage;
+    const page = app.harness.routeDebugElement!.query(By.directive(CategoryOrder))
+      .componentInstance as CategoryOrder;
     page.dropped({ previousIndex: 0, currentIndex: 2 });
     await app.settle();
     expect(rows(app).slice(0, 3)).toEqual(['Bakkerij', 'Groente & fruit', 'Dranken']);

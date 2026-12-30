@@ -52,6 +52,7 @@ export const aList = (
   revision: 1,
   ownHousehold: true,
   categories: [],
+  categoryOrder: [],
   items,
   ...change,
 });
@@ -86,6 +87,7 @@ export const aCatalog = (change: Partial<Catalog> = {}): Catalog => ({
   products: [],
   bought: [],
   categories: [],
+  orders: {},
   stores: [],
   ...change,
 });

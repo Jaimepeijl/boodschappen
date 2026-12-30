@@ -78,6 +78,24 @@ class ListPermissionTest extends ApiTest {
 	}
 
 	@Test
+	void ownerSeesWhichHouseholdMembersCanUseTheList() {
+		Api owner = manager("eigenaar");
+		member(owner, "tom");
+		member(owner, "anna");
+		otherManager("buur");
+		String list = createList(owner, "Week", true);
+		guest(owner, list, "BEKIJKEN", "gast");
+		String members = "/api/lists/" + list + "/members";
+		String names = owner.get("/api/household").body().path("members").toString();
+		var household = owner.get(members).body().path("household");
+		assertThat(household.size()).isEqualTo(2);
+		household.forEach(name -> assertThat(names).contains(name.toString()));
+		assertThat(household.toString().toLowerCase()).contains("anna", "tom").doesNotContain("eigenaar", "gast");
+		owner.patch("/api/lists/" + list, Map.of("sharedWithHousehold", false));
+		assertThat(owner.get(members).body().path("household").size()).isZero();
+	}
+
+	@Test
 	void guestMayLeaveAList() {
 		Api owner = manager("eigenaar");
 		String list = createList(owner, "Week", false);

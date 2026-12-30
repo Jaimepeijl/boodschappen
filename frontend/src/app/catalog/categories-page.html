@@ -2,55 +2,28 @@
 @if (session.user()?.household) {
   <p class="muted">Wat je hier verandert, geldt op alle lijsten van jullie huishouden.</p>
   <h2>Boodschappen</h2>
-  <ul class="rows" data-testid="boodschappen">
-    @for (category of groceries(); track category.id) {
-      <li>
-        <app-product-icon [name]="category.icon" />
-        <span class="grow">{{ category.name }}</span>
-        @if (category.id !== 'overig') {
-          <button
-            type="button"
-            class="icon-button"
-            [attr.aria-label]="category.name + ' wijzigen'"
-            (click)="edit('BOODSCHAPPEN', category)"
-          >
-            <app-icon name="meer" />
-          </button>
-        }
-      </li>
-    }
-  </ul>
+  <p class="muted">
+    Sleep de categorieën in de volgorde die je op je lijst wilt. Supermarkten met een eigen volgorde
+    veranderen niet mee.
+  </p>
+  <app-category-order data-testid="boodschappen" type="BOODSCHAPPEN" [categories]="groceries()" />
   <h2>Andere lijsten</h2>
-  <ul class="rows">
-    @for (category of general(); track category.id) {
-      <li>
-        @if (category.icon) {
-          <app-product-icon [name]="category.icon" />
-        }
-        <span class="grow">{{ category.name }}</span>
-        <button
-          type="button"
-          class="icon-button"
-          [attr.aria-label]="category.name + ' wijzigen'"
-          (click)="edit('ALGEMEEN', category)"
-        >
-          <app-icon name="meer" />
-        </button>
-      </li>
-    } @empty {
-      <li class="muted">Bijvoorbeeld Kleding, voor een paklijst.</li>
-    }
-  </ul>
-  <button type="button" class="primary" (click)="edit('ALGEMEEN')">Nieuwe categorie</button>
+  @if (general().length) {
+    <app-category-order data-testid="andere" type="ALGEMEEN" [categories]="general()" />
+  } @else {
+    <p class="muted">Bijvoorbeeld Kleding, voor een paklijst.</p>
+  }
+  <button type="button" class="primary" (click)="add()">Nieuwe categorie</button>
 } @else {
   <p>Hiervoor moet je in een huishouden zitten.</p>
 }
 <p><a routerLink="/huishouden">Terug naar huishouden</a></p>
-@if (editing(); as editing) {
+@if (adding(); as category) {
   <app-category-panel
-    [type]="editing.type"
-    [category]="editing.category"
-    [isNew]="editing.isNew"
-    (closed)="close()"
+    type="ALGEMEEN"
+    [category]="category"
+    [isNew]="true"
+    (closed)="adding.set(null)"
   />
 }
+<app-toast />

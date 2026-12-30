@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Sharing a list with people outside the household. */
+/** Who a list is shared with, and sharing it with people outside the household. */
 @RestController
 @RequestMapping("/api/lists/{id}")
 class ListMemberController {
@@ -42,7 +42,8 @@ class ListMemberController {
 	@GetMapping("/members")
 	Sharing members(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
 		access.require(id, user, ListRole.EIGENAAR);
-		return new Sharing(lists.find(id).sharedWithHousehold(), lists.guests(id), links.openInvitations(id));
+		return new Sharing(lists.find(id).sharedWithHousehold(), access.householdNames(id, user.id()), lists.guests(id),
+				links.openInvitations(id));
 	}
 
 	@PostMapping("/invitations")
@@ -78,7 +79,8 @@ class ListMemberController {
 		}
 	}
 
-	record Sharing(boolean sharedWithHousehold, List<Guest> members, List<OpenInvitation> invitations) {
+	/** The household has the names of the others in it, and is empty when the list is not shared with them. */
+	record Sharing(boolean sharedWithHousehold, List<String> household, List<Guest> members, List<OpenInvitation> invitations) {
 	}
 
 	record RoleChange(GuestRole role) {

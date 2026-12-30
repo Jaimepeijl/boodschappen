@@ -1,23 +1,16 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../account/session.service';
-import { Icon } from '../common/icon';
-import { ProductIcon } from '../common/product-icon';
-import { ListType } from '../lists/list.models';
+import { Toast } from '../common/toast';
 import { CatalogStore } from './catalog.store';
 import { Category } from './categories';
+import { CategoryOrder } from './category-order';
 import { CategoryPanel } from './category-panel';
-
-interface Editing {
-  type: ListType;
-  category: Category;
-  isNew: boolean;
-}
 
 /** Everybody in the household may change these; it counts for all their lists. */
 @Component({
   selector: 'app-categories-page',
-  imports: [CategoryPanel, Icon, ProductIcon, RouterLink],
+  imports: [CategoryOrder, CategoryPanel, RouterLink, Toast],
   templateUrl: './categories-page.html',
 })
 export class CategoriesPage {
@@ -26,17 +19,9 @@ export class CategoriesPage {
 
   protected readonly groceries = computed(() => this.catalog.categoriesFor('BOODSCHAPPEN'));
   protected readonly general = computed(() => this.catalog.categoriesFor('ALGEMEEN'));
-  protected readonly editing = signal<Editing | null>(null);
+  protected readonly adding = signal<Category | null>(null);
 
-  protected edit(type: ListType, category?: Category): void {
-    this.editing.set({
-      type,
-      category: category ?? { id: crypto.randomUUID(), name: '', icon: '' },
-      isNew: !category,
-    });
-  }
-
-  protected close(): void {
-    this.editing.set(null);
+  protected add(): void {
+    this.adding.set({ id: crypto.randomUUID(), name: '', icon: '' });
   }
 }

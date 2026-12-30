@@ -2,9 +2,7 @@ package nl.boodschappen.store;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -72,7 +70,7 @@ public class Stores {
 	@Transactional
 	void save(UUID householdId, UUID storeId, String rawName, List<String> order) {
 		String name = rawName == null ? null : Text.required(rawName, 40, "STORE_NAME_INVALID");
-		String[] categoryOrder = order == null ? null : codes(order);
+		String[] categoryOrder = order == null ? null : HouseholdCatalog.codes(order, MAX_CATEGORIES);
 		household.lock(householdId);
 		boolean exists = jdbc.sql("select exists (select 1 from store where id = ?)").param(storeId).query(Boolean.class).single();
 		if (exists) {
@@ -96,14 +94,6 @@ public class Stores {
 				update store set name = coalesce(cast(? as text), name), category_order = coalesce(cast(? as text[]), category_order)
 				where id = ?""").params(name, categoryOrder, storeId).update();
 		events.publishEvent(new ListsChanged());
-	}
-
-	private static String[] codes(List<String> order) {
-		List<String> codes = order.stream().map(HouseholdCatalog::code).toList();
-		if (codes.size() > MAX_CATEGORIES || codes.stream().anyMatch(Objects::isNull) || new HashSet<>(codes).size() < codes.size()) {
-			throw ApiException.badRequest("CATEGORY_INVALID");
-		}
-		return codes.toArray(String[]::new);
 	}
 
 	@Transactional
