@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 URL="${BASE_URL:-http://localhost:8090}"
 OTHER_URL=http://localhost:8098
 WORK="$(mktemp -d)"
+BACKUPS="${BACKUP_DIR:-backups}"
 mkdir "$WORK/backups"
 hand="" list=""
 fail() { echo "Back-up MISLUKT: $1" >&2; exit 1; }
@@ -19,7 +20,7 @@ cleanup() {
   docker volume rm wpherstel_postgres-data >/dev/null 2>&1 || true
   docker rmi wpherstel-app >/dev/null 2>&1 || true
   [[ -z "$list" ]] || api "$URL" -X DELETE "/api/lists/$list" >/dev/null || true
-  [[ -z "$hand" ]] || rm -f "backups/$hand"
+  [[ -z "$hand" ]] || rm -f "$BACKUPS/$hand"
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -55,10 +56,10 @@ echo "Maken"
 login "$URL" || fail "inloggen lukt niet; draai eerst de browsertests"
 list="$(api "$URL" -d '{"name":"Back-uptest","type":"BOODSCHAPPEN","sharedWithHousehold":true}' /api/lists | sed -E 's/.*"id":"([^"]+)".*/\1/')"
 hand="$(docker compose exec -T backup backup.sh nu | tail -1)"
-[[ "$hand" == hand-*.dump && -s "backups/$hand" ]] || fail "geen back-up gemaakt"
+[[ "$hand" == hand-*.dump && -s "$BACKUPS/$hand" ]] || fail "geen back-up gemaakt"
 numbers="$(sql docker compose)"
-[[ "$(ls -l "backups/$hand" | cut -c1-10)" == "-rw-------" ]] || fail "anderen kunnen de back-up lezen"
-bash deploy/backup/restore-test.sh "backups/$hand" >"$WORK/test"
+[[ "$(ls -l "$BACKUPS/$hand" | cut -c1-10)" == "-rw-------" ]] || fail "anderen kunnen de back-up lezen"
+bash deploy/backup/restore-test.sh "$BACKUPS/$hand" >"$WORK/test"
 grep -qF "$numbers" "$WORK/test" || fail "andere aantallen: $numbers / $(cat "$WORK/test")"
 docker ps -a --format '{{.Names}}' | grep -q waterpeijl-hersteltest && fail "de testdatabase staat er nog"
 ok "proef terugzetten geeft dezelfde aantallen: $numbers"
@@ -69,14 +70,14 @@ app="$(other ps -q app)"
 started() { docker inspect -f '{{.State.StartedAt}}' "$app"; }
 before="$(started)"
 : >"$WORK/leeg.dump"
-head -c "$(($(wc -c <"backups/$hand") * 9 / 10))" "backups/$hand" >"$WORK/half.dump"
+head -c "$(($(wc -c <"$BACKUPS/$hand") * 9 / 10))" "$BACKUPS/$hand" >"$WORK/half.dump"
 for bad in leeg half; do
   echo terugzetten | in_other bash deploy/backup/restore.sh "$WORK/$bad.dump" >/dev/null 2>&1 && fail "$bad bestand geaccepteerd"
 done
-echo ja | in_other bash deploy/backup/restore.sh "backups/$hand" >/dev/null 2>&1 && fail "teruggezet zonder bevestiging"
+echo ja | in_other bash deploy/backup/restore.sh "$BACKUPS/$hand" >/dev/null 2>&1 && fail "teruggezet zonder bevestiging"
 [[ "$(started)" == "$before" ]] || fail "app gestopt voor een bestand dat niet deugt"
 ok "een leeg of half bestand raakt niets aan"
-echo terugzetten | in_other bash deploy/backup/restore.sh "backups/$hand" >"$WORK/restore" 2>&1 || { cat "$WORK/restore"; fail "terugzetten"; }
+echo terugzetten | in_other bash deploy/backup/restore.sh "$BACKUPS/$hand" >"$WORK/restore" 2>&1 || { cat "$WORK/restore"; fail "terugzetten"; }
 login "$OTHER_URL" || fail "inloggen lukt niet na terugzetten"
 api "$OTHER_URL" "/api/lists/$list" | grep -q 'Back-uptest' || fail "de lijst is niet terug"
 [[ "$(sql other)" == "$numbers" ]] || fail "andere aantallen na terugzetten: $(sql other)"
@@ -87,7 +88,7 @@ ls "$WORK/backups" | grep -q '^hand-' || fail "geen back-up gemaakt voor het ter
 version='select max(version::int) from flyway_schema_history where success'
 [[ "$(other exec -T postgres psql -U boodschappen -Atc "$version")" == "$(docker compose exec -T postgres psql -U boodschappen -Atc "$version")" ]] ||
   fail "andere versie van de database"
-echo terugzetten | in_other bash deploy/backup/restore.sh "backups/$hand" >/dev/null 2>&1 || fail "een tweede keer terugzetten"
+echo terugzetten | in_other bash deploy/backup/restore.sh "$BACKUPS/$hand" >/dev/null 2>&1 || fail "een tweede keer terugzetten"
 ok "alles is terug"
 
 echo "Terugzetten als de database beschadigd is"
@@ -97,10 +98,10 @@ rm "$WORK/backups"/*.dump
 other up -d --force-recreate backup >/dev/null 2>&1
 other exec -T backup backup.sh nu >/dev/null 2>&1 && fail "een beschadigde database geeft geen fout"
 app="$(other ps -q app)" before="$(started)"
-echo terugzetten | in_other bash deploy/backup/restore.sh "backups/$hand" >"$WORK/restore" 2>&1 && fail "vervangt alles zonder back-up van nu"
+echo terugzetten | in_other bash deploy/backup/restore.sh "$BACKUPS/$hand" >"$WORK/restore" 2>&1 && fail "vervangt alles zonder back-up van nu"
 [[ "$(started)" == "$before" ]] || fail "app gestopt zonder back-up van nu"
 grep -q "geen back-up" "$WORK/restore" || { cat "$WORK/restore"; fail "geen uitleg"; }
-printf 'terugzetten\ntoch\n' | in_other bash deploy/backup/restore.sh "backups/$hand" >"$WORK/restore" 2>&1 || { cat "$WORK/restore"; fail "een beschadigde database is niet te herstellen"; }
+printf 'terugzetten\ntoch\n' | in_other bash deploy/backup/restore.sh "$BACKUPS/$hand" >"$WORK/restore" 2>&1 || { cat "$WORK/restore"; fail "een beschadigde database is niet te herstellen"; }
 [[ "$(sql other)" == "$numbers" ]] || fail "andere aantallen na herstel"
 other exec -T backup sh -c 'ls /tmp/terugzetten*' >/dev/null 2>&1 && fail "gegevens blijven achter in de container"
 other exec -T backup backup.sh dagelijks >/dev/null

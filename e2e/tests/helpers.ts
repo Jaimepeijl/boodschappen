@@ -150,11 +150,13 @@ export async function expectGoodPage(page: Page): Promise<void> {
 /** Every test removes what it made. Needs the page, because that is closed after this. */
 export const test = base.extend<{ cleanUp: void }>({
   cleanUp: [
-    async ({ page: _ }, use) => {
+    async ({ page, browser }, use) => {
       await use();
       await deleteLists();
       await deleteStores();
       await leaveHousehold();
+      // Phones of others stay open until the browser closes, and make each next test slower.
+      for (const context of browser.contexts()) if (context !== page.context()) await context.close();
     },
     { auto: true },
   ],
