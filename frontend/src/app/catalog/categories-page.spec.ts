@@ -1,5 +1,7 @@
-import { ANNA, GUEST, JAIME, TestApp } from '../testing';
-import { Catalog, HouseholdCategory } from './catalog.store';
+import { TestBed } from '@angular/core/testing';
+import { ListStore } from '../lists/list.store';
+import { aCatalog, ANNA, GUEST, JAIME, TestApp } from '../testing';
+import { HouseholdCategory } from './catalog.store';
 
 const URL = '/api/catalog/categories/';
 const own = (change: Partial<HouseholdCategory>): HouseholdCategory => ({
@@ -9,23 +11,20 @@ const own = (change: Partial<HouseholdCategory>): HouseholdCategory => ({
   icon: 't-shirt',
   ...change,
 });
-const remembered = (...categories: HouseholdCategory[]): Catalog => ({
-  products: [],
-  bought: [],
-  categories,
-});
-
 async function openPage(categories: HouseholdCategory[] = [], user = JAIME): Promise<TestApp> {
   const app = await TestApp.open('/categorieen', user);
+  // The app itself starts this with every page.
+  TestBed.inject(ListStore);
+  await app.settle();
   await app.answer('GET', '/api/lists', []);
-  await app.answer('GET', '/api/catalog', remembered(...categories));
+  await app.answer('GET', '/api/catalog', aCatalog({ categories }));
   return app;
 }
 
 /** After saving, the app asks for the new situation. */
 async function refreshed(app: TestApp, ...categories: HouseholdCategory[]): Promise<void> {
   await app.answer('GET', '/api/lists', []);
-  await app.answer('GET', '/api/catalog', remembered(...categories));
+  await app.answer('GET', '/api/catalog', aCatalog({ categories }));
 }
 
 describe('Categorieën', () => {

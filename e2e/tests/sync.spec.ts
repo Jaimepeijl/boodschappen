@@ -1,23 +1,16 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { add, createList, deleteLists, expectGoodPage, join, login, newLink, unique, waitForServiceWorker } from './helpers';
+import { add, chooseStore, createList, createStore, expectGoodPage, invite, join, login, newLink, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
-test.afterEach(deleteLists);
 
 const FIELD = 'Wat heb je nodig?';
-
-async function invite(page: Page, browser: Browser, name: string): Promise<Page> {
-  await page.goto('/huishouden');
-  await page.getByRole('button', { name: 'Uitnodigen' }).tap();
-  return join(browser, await newLink(page), unique(name));
-}
 
 /** Everyone looks at the same new list, which starts with these products. */
 async function shareList(page: Page, browser: Browser, products: string[], names: string[]): Promise<{ id: string; phones: Page[] }> {
   await login(page);
   const phones = [page];
-  for (const name of names) phones.push(await invite(page, browser, name));
+  for (const name of names) phones.push(await invite(page, browser, unique(name)));
   const id = await createList(page, unique('Samen'));
   for (const product of products) await add(page, product);
   for (const phone of phones.slice(1)) {
@@ -216,17 +209,20 @@ test('willekeurige wijzigingen op drie telefoons eindigen gelijk', async ({ page
   const pick = <T>(values: T[]) => values[Math.floor(random() * values.length)];
   const products = ['Melk', 'Brood', 'Kaas', 'Appels', 'Rijst', 'Thee'];
   const { id, phones } = await shareList(page, browser, products.slice(0, 3), ['anna', 'tom']);
+  const stores = [await createStore(page, 'Dorp', ['dranken', 'overig']), await createStore(page, 'Zuid', ['bakkerij', 'dranken'])];
+  for (const phone of phones) await expect(phone.getByLabel('Supermarkt').getByRole('option', { name: stores[1] })).toBeAttached();
   for (const phone of phones) await phone.getByText('Recent gekocht').tap({ timeout: 300 }).catch(() => undefined);
 
   // The list can change just before a tap, exactly as in real life; that tap is then skipped.
   const quickly = { timeout: 400 };
-  const categories = ['Bakkerij', 'Dranken', 'Automatisch kiezen'];
+  const categories = ['Bakkerij', 'Dranken', /^(Automatisch kiezen|Gebruik algemene instelling)$/];
   for (let step = 0; step < 15; step++) {
     for (const phone of phones) {
       const product = pick(products);
       const action = random();
       if (random() < 0.25) await phone.context().setOffline(random() < 0.6);
       const attempt = async () => {
+        if (random() < 0.15) await phone.getByLabel('Supermarkt').selectOption({ label: pick(['Geen supermarkt', ...stores]) }, quickly);
         if (action < 0.3) {
           await phone.getByLabel(FIELD).fill(product, quickly);
           await phone.getByLabel(FIELD).press('Enter', quickly);
@@ -238,6 +234,8 @@ test('willekeurige wijzigingen op drie telefoons eindigen gelijk', async ({ page
         } else if (action < 0.8) {
           await phone.getByRole('button', { name: `Details van ${product}` }).tap(quickly);
           await phone.getByRole('button', { name: /^Categorie / }).tap(quickly);
+          // Only there when this phone has chosen a supermarket.
+          if (random() < 0.5) await phone.getByLabel(/^Alleen /).tap(quickly).catch(() => undefined);
           await phone.getByRole('button', { name: pick(categories), exact: true }).tap(quickly);
         } else if (action < 0.9) {
           await phone.locator('details:has(.bought)').evaluate((e: HTMLDetailsElement) => (e.open = true), undefined, quickly);
@@ -252,5 +250,8 @@ test('willekeurige wijzigingen op drie telefoons eindigen gelijk', async ({ page
     }
   }
   for (const phone of phones) await phone.context().setOffline(false);
-  await expectSame(phones, id);
+  for (const label of ['Geen supermarkt', ...stores]) {
+    for (const phone of phones) await chooseStore(phone, label);
+    await expectSame(phones, id);
+  }
 });

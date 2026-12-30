@@ -238,19 +238,10 @@ class CatalogTest extends ApiTest {
 		return api.send("PUT", "/api/catalog/categories/" + id, body).status();
 	}
 
-	private static String createGeneralList(Api api) {
-		return api.post("/api/lists", Map.of("name", "Inpakken", "type", "ALGEMEEN", "sharedWithHousehold", true)).text("id");
-	}
-
 	private static String add(Api api, String list, String name) {
 		var added = send(api, list, addition(name));
 		assertThat(added.status()).isEqualTo(200);
 		return added.body().path("item").path("id").asString();
-	}
-
-	private static void buy(Api api, String list, String name) {
-		var item = send(api, list, addition(name)).body().path("item");
-		send(api, list, operation("AFVINKEN", item.path("id").asString(), "roundId", item.path("roundId").asString()));
 	}
 
 	private static JsonNode list(Api api, String list) {

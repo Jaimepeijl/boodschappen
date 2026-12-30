@@ -1,0 +1,71 @@
+@if (!session.user()?.household) {
+  <h1>Supermarkt</h1>
+  <p>Hiervoor moet je in een huishouden zitten.</p>
+} @else if (store(); as store) {
+  <h1>{{ store.name }}</h1>
+  <label>
+    Naam
+    <input
+      #name
+      name="storeName"
+      maxlength="40"
+      autocomplete="off"
+      [value]="store.name"
+      (change)="rename(name, store.name)"
+    />
+  </label>
+  <h2>Volgorde in de winkel</h2>
+  <p class="muted">Sleep de categorieën in de volgorde waarin je ze tegenkomt.</p>
+  <ul
+    class="rows"
+    data-testid="volgorde"
+    cdkDropList
+    cdkDropListLockAxis="y"
+    (cdkDropListDropped)="dropped($event)"
+  >
+    @for (category of categories(); track category.id) {
+      <li cdkDrag>
+        <span class="handle" cdkDragHandle aria-hidden="true"><app-icon name="slepen" /></span>
+        <app-product-icon [name]="category.icon" />
+        <span class="grow">{{ category.name }}</span>
+        <button
+          type="button"
+          class="icon-button"
+          [attr.aria-label]="category.name + ' wijzigen'"
+          (click)="editingId.set(category.id)"
+        >
+          <app-icon name="meer" />
+        </button>
+      </li>
+    }
+  </ul>
+  @if (confirming()) {
+    <p>{{ store.name }} verdwijnt uit de keuzelijst. Eerdere aankopen blijven bewaard.</p>
+    <button type="button" class="danger" (click)="remove()">Ja, verwijderen</button>
+  } @else {
+    <button type="button" (click)="confirming.set(true)">Supermarkt verwijderen</button>
+  }
+  @if (editing(); as category) {
+    <app-category-panel
+      type="BOODSCHAPPEN"
+      [category]="category"
+      [store]="store"
+      (closed)="editingId.set(null)"
+    >
+      <div class="actions">
+        <button type="button" [disabled]="place() === 0" (click)="move(-1)">Omhoog</button>
+        <button type="button" [disabled]="place() === categories().length - 1" (click)="move(1)">
+          Omlaag
+        </button>
+      </div>
+      <p class="muted" role="status">
+        {{ category.name }}, plaats {{ place() + 1 }} van {{ categories().length }}
+      </p>
+    </app-category-panel>
+  }
+} @else if (catalog.known()) {
+  <h1>Supermarkt</h1>
+  <p>Deze supermarkt bestaat niet meer.</p>
+}
+<p><a routerLink="/supermarkten">Alle supermarkten</a></p>
+<app-toast />

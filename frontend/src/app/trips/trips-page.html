@@ -1,0 +1,53 @@
+<h1>Boodschappentochten</h1>
+@if (!session.user()?.household) {
+  <p>Hiervoor moet je in een huishouden zitten.</p>
+} @else {
+  @if (store.error()) {
+    <p class="error" role="alert">{{ store.error() }}</p>
+    <button type="button" (click)="store.refresh()">Opnieuw proberen</button>
+  }
+  @if (store.trips(); as trips) {
+    @if (trips.length) {
+      <ul class="rows">
+        @for (trip of trips; track trip.id) {
+          <li>
+            <div class="grow">
+              <strong>{{ when(trip) }}</strong>
+              <div>{{ where(trip) }} · {{ trip.products }} producten</div>
+              <div class="muted">{{ who(trip) }}</div>
+            </div>
+            <button
+              type="button"
+              class="icon-button"
+              [attr.aria-label]="'Tocht van ' + day(trip) + ' wijzigen'"
+              (click)="edit(trip)"
+            >
+              <app-icon name="meer" />
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>
+        Nog geen tochten. Vink je binnen een kwartier minstens 4 boodschappen af, dan verschijnt
+        hier vanzelf een tocht.
+      </p>
+    }
+  }
+}
+<p><a routerLink="/huishouden">Terug naar huishouden</a></p>
+@if (editing(); as trip) {
+  <app-sheet [label]="'Tocht van ' + day(trip)" (closed)="edit(null)">
+    <h3>Wie waren erbij?</h3>
+    <app-together [trip]="trip" />
+    <div class="actions">
+      @if (confirming()) {
+        <p>De tocht verdwijnt uit dit overzicht. Je aankopen blijven bewaard.</p>
+        <button type="button" class="danger" (click)="store.remove(trip)">Ja, verwijderen</button>
+      } @else {
+        <button type="button" (click)="confirming.set(true)">Tocht verwijderen</button>
+      }
+    </div>
+  </app-sheet>
+}
+<app-toast />

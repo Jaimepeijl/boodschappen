@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { add, createList, deleteLists, join, login, newLink, unique, waitForServiceWorker } from './helpers';
+import { add, createList, join, login, newLink, test, unique, waitForServiceWorker } from './helpers';
 
 /** Keeps answering with its own error page when the home server is down, like the real one. */
 async function startTunnel(baseURL: string, status: number) {
@@ -59,8 +59,6 @@ for (const status of [404, 502, 530]) {
     }
   });
 }
-
-test.afterEach(deleteLists);
 
 test('wijzigingen van anderen komen na een storing van de tunnel weer vanzelf binnen', async ({ page, browser, baseURL }) => {
   test.skip(!!process.env.BASE_URL, 'Maakt alleen lijsten op de lokale testserver');

@@ -7,6 +7,9 @@ import { CategoriesPage } from './catalog/categories-page';
 import { lastList } from './common/storage';
 import { ListPage } from './lists/list';
 import { Lists } from './lists/lists';
+import { StorePage } from './stores/store-page';
+import { StoresPage } from './stores/stores-page';
+import { TripsPage } from './trips/trips-page';
 
 // New routes go above the catch-all.
 export const routes: Routes = [
@@ -23,6 +26,24 @@ export const routes: Routes = [
     component: CategoriesPage,
     canActivate: [authGuard],
     title: 'Categorieën · WaterPeijl',
+  },
+  {
+    path: 'supermarkten',
+    component: StoresPage,
+    canActivate: [authGuard],
+    title: 'Supermarkten · WaterPeijl',
+  },
+  {
+    path: 'supermarkten/:id',
+    component: StorePage,
+    canActivate: [authGuard],
+    title: 'Supermarkt · WaterPeijl',
+  },
+  {
+    path: 'tochten',
+    component: TripsPage,
+    canActivate: [authGuard],
+    title: 'Boodschappentochten · WaterPeijl',
   },
   { path: 'lijsten', component: Lists, canActivate: [authGuard], title: 'Lijsten · WaterPeijl' },
   { path: 'lijsten/:id', component: ListPage, canActivate: [authGuard], title: 'WaterPeijl' },

@@ -8,6 +8,7 @@ import { LocalDb } from './common/local-db';
 import { UpdateService } from './common/update.service';
 import { ChangeQueue } from './lists/change-queue';
 import { ListStore } from './lists/list.store';
+import { TripStore } from './trips/trip.store';
 import { StatusService } from './status/status.service';
 
 @Component({
@@ -38,9 +39,15 @@ export class App {
     inject(InstallService);
     inject(UpdateService);
     const lists = inject(ListStore);
+    const trips = inject(TripStore);
     inject(LiveService).start({
       list: (id, revision) => lists.changed(id, revision),
-      lists: () => void lists.sync(),
+      // Signals may have been missed, also about trips.
+      lists: () => {
+        void lists.sync();
+        void trips.refresh();
+      },
+      trips: () => void trips.refresh(),
     });
   }
 }

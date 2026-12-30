@@ -1,8 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
-import { add, createList, deleteLists, expectGoodPage, join, login, newLink, unique, waitForServiceWorker } from './helpers';
+import { expect, type Page } from '@playwright/test';
+import { add, createList, expectGoodPage, invite, join, login, newLink, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
-test.afterEach(deleteLists);
 
 // The household remembers categories, so every test uses its own product names.
 
@@ -141,9 +140,7 @@ test('een eigen categorie maken en weer verwijderen', async ({ page }) => {
 
 test('een keuze is binnen 2 seconden te zien op een andere lijst van je gezin, maar die van een gast niet', async ({ page, browser }) => {
   await login(page);
-  await page.goto('/huishouden');
-  await page.getByRole('button', { name: 'Uitnodigen' }).tap();
-  const anna = await join(browser, await newLink(page), unique('anna'));
+  const anna = await invite(page, browser, unique('anna'));
   const product = unique('Zeldzaam');
   const other = await createList(page, unique('Andere'));
   await add(page, product);

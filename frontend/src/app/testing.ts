@@ -6,7 +6,10 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import Dexie from 'dexie';
 import { User } from './account/session.service';
 import { routes } from './app.routes';
+import { Catalog, Store } from './catalog/catalog.store';
 import { apiInterceptor } from './common/api.interceptor';
+import { Item, ShoppingList } from './lists/list.models';
+import { Trip } from './trips/trip.store';
 
 export const JAIME: User = {
   id: 'u1',
@@ -21,6 +24,71 @@ export const ANNA: User = {
   household: { id: 'h1', name: 'Familie', role: 'LID' },
 };
 export const GUEST: User = { id: 'u3', username: 'gast', displayName: 'Gast', household: null };
+
+export const anItem = (id: string, name: string, change: Partial<Item> = {}): Item => ({
+  id,
+  name,
+  quantity: null,
+  note: null,
+  status: 'OPEN',
+  roundId: `r-${id}`,
+  addedAt: '2027-01-01T10:00:00Z',
+  boughtAt: null,
+  section: 'NU',
+  category: null,
+  icon: null,
+  ...change,
+});
+
+export const aList = (
+  id: string,
+  items: Item[],
+  change: Partial<ShoppingList> = {},
+): ShoppingList => ({
+  id,
+  name: `Lijst ${id}`,
+  type: 'BOODSCHAPPEN',
+  role: 'EIGENAAR',
+  revision: 1,
+  ownHousehold: true,
+  categories: [],
+  items,
+  ...change,
+});
+
+export const aStore = (id: string, name: string, change: Partial<Store> = {}): Store => ({
+  id,
+  name,
+  categoryOrder: [],
+  categories: [],
+  products: [],
+  ...change,
+});
+
+export const aTrip = (id: string, change: Partial<Trip> = {}): Trip => ({
+  id,
+  startedAt: new Date(Date.now() - 3_600_000).toISOString(),
+  endedAt: new Date(Date.now() - 600_000).toISOString(),
+  answered: false,
+  products: 4,
+  stores: ['Dorpsstraat'],
+  unknownStore: false,
+  buyers: [{ id: 'u1', name: 'Jaime' }],
+  companions: [],
+  candidates: [
+    { id: 'u2', name: 'Anna' },
+    { id: 'u4', name: 'Tom' },
+  ],
+  ...change,
+});
+
+export const aCatalog = (change: Partial<Catalog> = {}): Catalog => ({
+  products: [],
+  bought: [],
+  categories: [],
+  stores: [],
+  ...change,
+});
 
 export async function clearDatabases(): Promise<void> {
   for (const name of await Dexie.getDatabaseNames()) await Dexie.delete(name);
@@ -58,6 +126,20 @@ export class TestApp {
       else request.flush({ user });
     }
     await app.settle();
+    return app;
+  }
+
+  /** Opens the first of these lists; afterwards the phone knows all of them. */
+  static async openLists(lists: ShoppingList[], catalog = aCatalog(), user: User = JAIME) {
+    const app = await TestApp.open(`/lijsten/${lists[0].id}`, user);
+    await app.answer('GET', `/api/lists/${lists[0].id}`, lists[0]);
+    await app.answer(
+      'GET',
+      '/api/lists',
+      lists.map(({ items, ...one }) => ({ ...one, openCount: items.length })),
+    );
+    for (const other of lists.slice(1)) await app.answer('GET', `/api/lists/${other.id}`, other);
+    await app.answer('GET', '/api/catalog', catalog);
     return app;
   }
 

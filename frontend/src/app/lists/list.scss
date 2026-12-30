@@ -29,6 +29,15 @@
   transform: rotate(45deg);
 }
 
+.store {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 48px;
+  text-overflow: ellipsis;
+}
+
 .add {
   position: sticky;
   z-index: 1;
@@ -58,6 +67,24 @@
   button {
     border-radius: 24px;
     background: var(--color-surface);
+  }
+}
+
+.together {
+  margin: 16px 0;
+  padding: 4px 4px 12px 12px;
+  border-radius: 12px;
+  background: var(--color-sage-soft);
+
+  div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
   }
 }
 

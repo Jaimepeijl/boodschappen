@@ -3,7 +3,16 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { LocalDb } from '../common/local-db';
 import { ChangeQueue } from '../lists/change-queue';
-import { Item, ListType, nameKey, Pending, Section, ShoppingList } from '../lists/list.models';
+import { StoreChoice } from '../stores/store-choice';
+import {
+  chosen,
+  Item,
+  ListType,
+  nameKey,
+  Pending,
+  Section,
+  ShoppingList,
+} from '../lists/list.models';
 import { CATEGORIES, Category } from './categories';
 import { ICONS } from './icons';
 import { allProducts, categorize, matches, normalize, parse, productName, rank } from './match';
@@ -28,12 +37,22 @@ export interface HouseholdCategory {
   icon: string | null;
 }
 
+/** A supermarket, with only what is different there. */
+export interface Store {
+  id: string;
+  name: string;
+  categoryOrder: string[];
+  categories: { id: string; name: string; icon: string | null }[];
+  products: { nameKey: string; category: string | null; icon: string | null }[];
+}
+
 /** What the server remembers for this user. */
 export interface Catalog {
   products: Remembered[];
   /** Most bought first. */
   bought: Bought[];
   categories: HouseholdCategory[];
+  stores: Store[];
 }
 
 export interface Look {
@@ -43,6 +62,9 @@ export interface Look {
   /** Whether somebody chose it, instead of the app. */
   ownCategory: boolean;
   ownIcon: boolean;
+  /** Whether it was chosen for the current supermarket only. */
+  storeCategory: boolean;
+  storeIcon: boolean;
 }
 
 export interface Row {
@@ -56,8 +78,8 @@ export interface Group {
   rows: Row[];
 }
 
-const EMPTY: Catalog = { products: [], bought: [], categories: [] };
-const OTHER = CATEGORIES.at(-1)!;
+const EMPTY: Catalog = { products: [], bought: [], categories: [], stores: [] };
+const OTHER = CATEGORIES.find(({ id }) => id === 'overig')!;
 const MAX_SUGGESTIONS = 5;
 const MAX_FAVOURITES = 8;
 const key = (listType: ListType, name: string) => `${listType} ${name}`;
@@ -68,6 +90,7 @@ export class CatalogStore {
   private readonly http = inject(HttpClient);
   private readonly db = inject(LocalDb);
   private readonly queue = inject(ChangeQueue);
+  private readonly choice = inject(StoreChoice);
 
   private readonly catalog = signal(EMPTY);
   /** Goes up when an answer that is still under way has become too old. */
@@ -80,12 +103,26 @@ export class CatalogStore {
     return products;
   });
 
+  /** The supermarkets of the household, also with own choices that are not confirmed yet. */
+  readonly stores = computed(() =>
+    this.queue.pending().reduce<Store[]>(applyStoreChoice, this.catalog().stores),
+  );
+  /** False until something is known, from this phone or from the server. */
+  readonly known = computed(() => this.catalog() !== EMPTY);
+
   readonly ofHousehold = computed(() => this.catalog().categories);
 
+  /** The categories as the household sees them, without looking at one list. */
+  categoriesFor(type: ListType, store?: Store): Category[] {
+    const own = this.ofHousehold().filter(({ listType }) => listType === type);
+    return categoriesOf(type, own, store);
+  }
+
   /** What this phone knew for the user; nothing after switching user or logging out. */
-  restore(catalog = EMPTY): void {
+  restore(catalog?: Catalog): void {
     this.version++;
-    this.catalog.set(catalog);
+    // An earlier version of the app did not know supermarkets.
+    this.catalog.set(catalog ? { ...EMPTY, ...catalog } : EMPTY);
   }
 
   async refresh(): Promise<void> {
@@ -109,7 +146,18 @@ export class CatalogStore {
     this.learned = ++this.version;
     const products = new Map(this.catalog().products.map((p) => [key(p.listType, p.nameKey), p]));
     applyChoice(products, pending);
-    this.keep({ ...this.catalog(), products: [...products.values()] });
+    const stores = applyStoreChoice(this.catalog().stores, pending);
+    this.keep({ ...this.catalog(), products: [...products.values()], stores });
+  }
+
+  /** The server has confirmed that this supermarket was changed, or deleted. */
+  learnStore(id: string, store?: Store): void {
+    this.learned = ++this.version;
+    const others = this.catalog().stores.filter((one) => one.id !== id);
+    const stores = (store ? [...others, store] : others).sort((a, b) =>
+      a.name.localeCompare(b.name, 'nl'),
+    );
+    this.keep({ ...this.catalog(), stores });
   }
 
   private keep(catalog: Catalog): void {
@@ -117,24 +165,31 @@ export class CatalogStore {
     void this.db.saveCatalog(catalog);
   }
 
-  /** The categories to choose from, in the order in which they are shown. */
-  categories(list: ShoppingList): Category[] {
-    return categoriesOf(list.type, list.categories);
+  /** The chosen supermarket. Supermarkets belong to the household and only sort groceries. */
+  storeFor(list: ShoppingList): Store | null {
+    if (list.type !== 'BOODSCHAPPEN' || !list.ownHousehold) return null;
+    return this.stores().find((store) => store.id === this.choice.id()) ?? null;
   }
 
-  look(item: Item, list: ShoppingList): Look {
-    const remembered = list.ownHousehold
-      ? this.remembered().get(key(list.type, nameKey(item.name)))
-      : undefined;
+  /** The categories to choose from, in the order in which they are shown. */
+  categories(list: ShoppingList, store = this.storeFor(list)): Category[] {
+    const categories = categoriesOf(list.type, list.categories, store ?? undefined);
+    return store ? inOrder(categories, store.categoryOrder) : categories;
+  }
+
+  look(item: Item, list: ShoppingList, store = this.storeFor(list)): Look {
+    const name = nameKey(item.name);
+    const here = store?.products.find((product) => product.nameKey === name);
+    const remembered = list.ownHousehold ? this.remembered().get(key(list.type, name)) : undefined;
     const found = list.type === 'BOODSCHAPPEN' ? categorize(item.name) : undefined;
-    const id = item.category ?? remembered?.category ?? found?.category;
-    const categories = this.categories(list);
+    const id = here?.category ?? item.category ?? remembered?.category ?? found?.category;
+    const categories = this.categories(list, store);
     const category =
       categories.find((one) => one.id === id) ??
-      (list.type === 'BOODSCHAPPEN' ? categories.at(-1)! : null);
+      (list.type === 'BOODSCHAPPEN' ? categories.find((one) => one.id === OTHER.id)! : null);
     const ownIcon = item.icon ?? remembered?.icon;
     // Another phone may already have a newer app with more icons.
-    const icon = [ownIcon, found?.icon, category?.icon].find(
+    const icon = [here?.icon, ownIcon, found?.icon, category?.icon].find(
       (one) => one && Object.hasOwn(ICONS, one),
     );
     return {
@@ -142,6 +197,8 @@ export class CatalogStore {
       icon: icon ?? null,
       ownCategory: !!(item.category ?? remembered?.category),
       ownIcon: !!ownIcon,
+      storeCategory: !!here?.category,
+      storeIcon: !!here?.icon,
     };
   }
 
@@ -203,10 +260,11 @@ export class CatalogStore {
   }
 }
 
-/** Built-in categories with the changes of the household, or only its own ones. */
-export function categoriesOf(
+/** Built-in categories with the changes of the household and the store, or only its own ones. */
+function categoriesOf(
   type: ListType,
   own: readonly { id: string; name: string; icon: string | null }[],
+  store?: Store,
 ): Category[] {
   if (type === 'ALGEMEEN') {
     return own
@@ -215,16 +273,42 @@ export function categoriesOf(
   }
   return CATEGORIES.map((category) => {
     const changed = own.find(({ id }) => id === category.id);
-    return changed
-      ? { id: category.id, name: changed.name, icon: changed.icon ?? category.icon }
-      : category;
+    const here = store?.categories.find(({ id }) => id === category.id);
+    return {
+      id: category.id,
+      name: here?.name ?? changed?.name ?? category.name,
+      icon: here?.icon ?? changed?.icon ?? category.icon,
+    };
+  });
+}
+
+/** Missing categories go right after the one that normally precedes them. */
+export function inOrder(categories: Category[], order: readonly string[]): Category[] {
+  const result = order.flatMap((id) => categories.find((category) => category.id === id) ?? []);
+  categories.forEach((category, i) => {
+    if (result.includes(category)) return;
+    result.splice(i ? result.indexOf(categories[i - 1]) + 1 : 0, 0, category);
+  });
+  return result;
+}
+
+function applyStoreChoice(stores: Store[], { operation, remember }: Pending): Store[] {
+  const { storeId } = operation;
+  if (!remember || !storeId) return stores;
+  const { nameKey } = remember;
+  return stores.map((store) => {
+    if (store.id !== storeId) return store;
+    const before = store.products.find((product) => product.nameKey === nameKey);
+    const choice = chosen(before ?? { category: null, icon: null }, operation);
+    const others = store.products.filter((product) => product !== before);
+    const empty = !choice.category && !choice.icon;
+    return { ...store, products: empty ? others : [...others, { nameKey, ...choice }] };
   });
 }
 
 function applyChoice(products: Map<string, Remembered>, { operation, remember }: Pending): void {
-  if (!remember) return;
+  if (!remember || operation.storeId) return;
   const id = key(remember.listType, remember.nameKey);
   const before = products.get(id) ?? { ...remember, category: null, icon: null };
-  const { category = before.category, icon = before.icon } = operation;
-  products.set(id, { ...before, category: category || null, icon: icon || null });
+  products.set(id, { ...before, ...chosen(before, operation) });
 }

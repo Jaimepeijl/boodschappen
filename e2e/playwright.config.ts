@@ -7,7 +7,7 @@ export default defineConfig({
   timeout: 60_000,
   forbidOnly: !!process.env.CI,
   use: {
-    baseURL: process.env.BASE_URL ?? 'http://localhost:8090',
+    baseURL: process.env.BASE_URL ?? `http://localhost:${process.env.APP_PORT ?? 8090}`,
     trace: 'retain-on-failure',
     // Panels appear at once: on a slow computer half visible text has too little contrast.
     contextOptions: { reducedMotion: 'reduce' },

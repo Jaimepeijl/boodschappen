@@ -66,7 +66,7 @@ class ListController {
 	ShoppingList one(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
 		ListRole role = access.require(id, user, ListRole.BEKIJKEN);
 		Details list = lists.find(id);
-		boolean ownHousehold = access.householdOf(user.id()).filter(list.householdId()::equals).isPresent();
+		boolean ownHousehold = access.isMember(list.householdId(), user.id());
 		return new ShoppingList(id, list.name(), list.type(), role, list.revision(), ownHousehold,
 				catalog.categories(list.householdId(), list.type().name()), items.visible(id));
 	}

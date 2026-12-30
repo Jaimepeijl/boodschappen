@@ -6,7 +6,7 @@ import Dexie from 'dexie';
 import { SessionService, User } from '../account/session.service';
 import { apiInterceptor } from '../common/api.interceptor';
 import { LocalDb } from '../common/local-db';
-import { ANNA, clearDatabases, JAIME } from '../testing';
+import { anItem, ANNA, clearDatabases, JAIME } from '../testing';
 import { ChangeQueue, QueueListener } from './change-queue';
 import { Item, Operation } from './list.models';
 
@@ -21,20 +21,7 @@ const change = (id: string, fields: Partial<Operation> = {}): Operation => ({
   at: '2027-01-01T10:00:00Z',
   ...fields,
 });
-const milk = (fields: Partial<Item> = {}): Item => ({
-  id: 'melk',
-  name: 'Melk',
-  quantity: null,
-  note: null,
-  status: 'OPEN',
-  roundId: 'r1',
-  addedAt: '2027-01-01T10:00:00Z',
-  boughtAt: null,
-  section: 'NU',
-  category: null,
-  icon: null,
-  ...fields,
-});
+const milk = (fields: Partial<Item> = {}) => anItem('melk', 'Melk', { roundId: 'r1', ...fields });
 
 /** One tab, or the app after it was closed and opened again. */
 class Phone {

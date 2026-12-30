@@ -30,6 +30,11 @@ const MESSAGES: Record<string, string> = {
   ITEM_DELETED: 'Iemand anders heeft dit product verwijderd.',
   CATEGORY_EXISTS: 'Deze categorie bestaat al.',
   CATEGORY_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
+  STORE_EXISTS: 'Deze supermarkt bestaat al.',
+  STORE_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
+  STORE_DELETED: 'Deze supermarkt bestaat niet meer.',
+  TRIP_GONE: 'Deze tocht is net veranderd. Kies nog eens.',
+  COMPANION_INVALID: 'Deze persoon kun je niet meer kiezen.',
   QUANTITY_INVALID: 'De hoeveelheid mag hoogstens 50 tekens zijn.',
   NOTE_INVALID: 'De notitie mag hoogstens 500 tekens zijn.',
 };

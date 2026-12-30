@@ -1,61 +1,55 @@
 import type { User } from '../account/session.service';
 
 const LAST_LIST = 'laatste-lijst';
+const STORE = 'supermarkt';
+const DISMISSED_TRIP = 'samen-gesloten';
+const SOMEDAY = 'ooit-open';
+export const USER_KEY = 'gebruiker';
 
-/** The phone may block storage; the app then simply starts with the overview. */
-export function lastList(): string | null {
+/** The phone may block storage; the app then simply starts without what it remembered. */
+function read(key: string): string | null {
   try {
-    return localStorage.getItem(LAST_LIST);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function rememberLastList(id: string | null): void {
+function write(key: string, value: string | null): void {
   try {
-    if (id) localStorage.setItem(LAST_LIST, id);
-    else localStorage.removeItem(LAST_LIST);
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
   } catch {
     // Not important enough to bother anyone.
   }
 }
 
-const SOMEDAY = 'ooit-open';
+export const lastList = () => read(LAST_LIST);
+export const rememberLastList = (id: string | null) => write(LAST_LIST, id);
 
-export function isSomedayOpen(): boolean {
-  try {
-    return localStorage.getItem(SOMEDAY) === 'ja';
-  } catch {
-    return false;
-  }
+export const storedStore = () => read(STORE);
+export const rememberStore = (id: string | null) => write(STORE, id);
+
+/** The trip about which this phone should not ask again. */
+export const dismissedTrip = () => read(DISMISSED_TRIP);
+export const rememberDismissedTrip = (id: string) => write(DISMISSED_TRIP, id);
+
+export const isSomedayOpen = () => read(SOMEDAY) === 'ja';
+export const rememberSomedayOpen = (open: boolean) => write(SOMEDAY, open ? 'ja' : null);
+
+/** After logging out the next user starts without the choices of this one. */
+export function forgetChoices(): void {
+  for (const key of [LAST_LIST, STORE, DISMISSED_TRIP, SOMEDAY]) write(key, null);
 }
-
-export function rememberSomedayOpen(open: boolean): void {
-  try {
-    if (open) localStorage.setItem(SOMEDAY, 'ja');
-    else localStorage.removeItem(SOMEDAY);
-  } catch {
-    // It then starts closed.
-  }
-}
-
-export const USER_KEY = 'gebruiker';
 
 /** Who used the app last, to open it without a connection. */
 export function storedUser(): User | undefined {
   try {
-    const user = JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') as User | null;
+    const user = JSON.parse(read(USER_KEY) ?? 'null') as User | null;
     return typeof user?.id === 'string' ? user : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function rememberUser(user: User | null): void {
-  try {
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
-    else localStorage.removeItem(USER_KEY);
-  } catch {
-    // The app then only opens with a connection.
-  }
-}
+export const rememberUser = (user: User | null) => write(USER_KEY, user && JSON.stringify(user));

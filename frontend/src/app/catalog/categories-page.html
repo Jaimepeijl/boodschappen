@@ -46,41 +46,11 @@
   <p>Hiervoor moet je in een huishouden zitten.</p>
 }
 <p><a routerLink="/huishouden">Terug naar huishouden</a></p>
-@if (editing(); as category) {
-  <app-sheet
-    [label]="category.isNew ? 'Nieuwe categorie' : 'Categorie wijzigen'"
-    (closed)="editing.set(null)"
-  >
-    <form (submit)="save($event, field)">
-      <label>
-        Naam
-        <input
-          #field
-          name="categoryName"
-          maxlength="40"
-          autocomplete="off"
-          [value]="category.name"
-        />
-      </label>
-      @if (error()) {
-        <p class="error" role="alert">{{ error() }}</p>
-      }
-      <button class="primary" [disabled]="busy()">Opslaan</button>
-    </form>
-    @if (changed() && category.type === 'BOODSCHAPPEN') {
-      <p>
-        <button type="button" [disabled]="busy()" (click)="remove(category.id)">
-          Oorspronkelijke naam terugzetten
-        </button>
-      </p>
-    } @else if (changed() && confirming()) {
-      <p>Producten in {{ category.name }} komen onder Overig te staan.</p>
-      <button type="button" class="danger" [disabled]="busy()" (click)="remove(category.id)">
-        Ja, verwijderen
-      </button>
-    } @else if (changed()) {
-      <p><button type="button" (click)="confirming.set(true)">Verwijderen</button></p>
-    }
-    <app-icon-picker [chosen]="category.icon" (choose)="chooseIcon($event)" />
-  </app-sheet>
+@if (editing(); as editing) {
+  <app-category-panel
+    [type]="editing.type"
+    [category]="editing.category"
+    [isNew]="editing.isNew"
+    (closed)="close()"
+  />
 }

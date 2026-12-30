@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { type Browser, expect, type Page } from '@playwright/test';
+import { test as base, type Browser, expect, type Page } from '@playwright/test';
 
 export const MANAGER = 'beheerder';
 export const PASSWORD = 'alleen-om-te-testen';
@@ -27,7 +27,25 @@ export async function join(browser: Browser, link: string, username: string): Pr
   await expectGoodPage(page);
   await page.getByRole('button', { name: 'Account maken' }).tap();
   await expect(page.getByRole('navigation')).toBeVisible();
+  joined.push(page);
   return page;
+}
+
+const joined: Page[] = [];
+
+/** Otherwise the household of all tests keeps growing. */
+async function leaveHousehold(): Promise<void> {
+  for (const page of joined.splice(0)) {
+    const { user } = await (await page.context().request.get('/api/session')).json();
+    if (user?.household) await request(page, 'DELETE', `/api/household/members/${user.id}`);
+  }
+}
+
+/** A new member of the household of this manager, with their own phone. */
+export async function invite(page: Page, browser: Browser, username: string): Promise<Page> {
+  await page.goto('/huishouden');
+  await page.getByRole('button', { name: 'Uitnodigen' }).tap();
+  return join(browser, await newLink(page), username);
 }
 
 /** Returns the ID of the list. */
@@ -45,12 +63,41 @@ export async function createList(page: Page, name: string, shared = true): Promi
 
 const created: { page: Page; id: string }[] = [];
 
-/** Call this after each test: phones fetch every list, so old ones make each next run slower. */
-export async function deleteLists(): Promise<void> {
-  for (const { page, id } of created.splice(0)) {
-    const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
-    await page.context().request.delete(`/api/lists/${id}`, { headers: { 'X-XSRF-TOKEN': token } });
-  }
+async function request(page: Page, method: string, path: string, data?: object): Promise<void> {
+  const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
+  await page.context().request.fetch(path, { method, data, headers: { 'X-XSRF-TOKEN': token } });
+}
+
+const stores: { page: Page; id: string }[] = [];
+
+/** A supermarket of the household. Returns its name. */
+export async function createStore(page: Page, start: string, categoryOrder: string[] = []): Promise<string> {
+  const id = crypto.randomUUID();
+  const name = unique(start);
+  await request(page, 'PUT', `/api/stores/${id}`, { name, categoryOrder });
+  stores.push({ page, id });
+  return name;
+}
+
+/** Every phone of the household would keep seeing them. */
+async function deleteStores(): Promise<void> {
+  for (const { page, id } of stores.splice(0)) await request(page, 'DELETE', `/api/stores/${id}`);
+}
+
+/** The newest trip of this person, as the server knows it. */
+export async function currentTrip(page: Page) {
+  return (await (await page.context().request.get('/api/trips/current')).json()).trip;
+}
+
+/** Purchases of a deleted trip never form a trip again, so the next run starts clean. */
+export async function deleteCurrentTrip(page: Page): Promise<void> {
+  const trip = await currentTrip(page);
+  if (trip) await request(page, 'DELETE', `/api/trips/${trip.id}`);
+}
+
+/** Phones fetch every list, so old ones make each next run slower. */
+async function deleteLists(): Promise<void> {
+  for (const { page, id } of created.splice(0)) await request(page, 'DELETE', `/api/lists/${id}`);
 }
 
 export async function add(page: Page, product: string): Promise<void> {
@@ -58,6 +105,11 @@ export async function add(page: Page, product: string): Promise<void> {
   await page.getByLabel('Wat heb je nodig?').press('Enter');
   await expect(page.getByRole('button', { name: `${product} afvinken` })).toBeVisible();
 }
+
+export const chooseStore = (page: Page, label: string) => page.getByLabel('Supermarkt').selectOption({ label });
+
+/** The categories on the list, from top to bottom. */
+export const headings = (page: Page) => page.getByTestId('open').getByRole('heading');
 
 /** The link that was just made. */
 export const newLink = (page: Page) => page.getByLabel('Link', { exact: true }).inputValue();
@@ -78,3 +130,16 @@ export async function expectGoodPage(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.setViewportSize(size);
 }
+
+/** Every test removes what it made. Needs the page, because that is closed after this. */
+export const test = base.extend<{ cleanUp: void }>({
+  cleanUp: [
+    async ({ page: _ }, use) => {
+      await use();
+      await deleteLists();
+      await deleteStores();
+      await leaveHousehold();
+    },
+    { auto: true },
+  ],
+});

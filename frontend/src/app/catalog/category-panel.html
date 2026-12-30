@@ -1,0 +1,48 @@
+<app-sheet
+  [label]="isNew() ? 'Nieuwe categorie' : editable() ? 'Categorie wijzigen' : category().name"
+  (closed)="closed.emit()"
+>
+  <ng-content />
+  @if (editable()) {
+    <form (submit)="save($event, field)">
+      <label>
+        Naam
+        <input
+          #field
+          name="categoryName"
+          maxlength="40"
+          autocomplete="off"
+          [value]="category().name"
+        />
+      </label>
+      @if (store(); as store) {
+        <app-scope-choice [store]="store.name" [(scope)]="scope" />
+      }
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <button class="primary" [disabled]="busy()">Opslaan</button>
+    </form>
+    @if (changed() && scope() === 'store') {
+      <p>
+        <button type="button" [disabled]="busy()" (click)="remove()">
+          Gebruik algemene instelling
+        </button>
+      </p>
+    } @else if (changed() && type() === 'BOODSCHAPPEN') {
+      <p>
+        <button type="button" [disabled]="busy()" (click)="remove()">
+          Oorspronkelijke naam terugzetten
+        </button>
+      </p>
+    } @else if (changed() && confirming()) {
+      <p>Producten in {{ category().name }} komen onder Overig te staan.</p>
+      <button type="button" class="danger" [disabled]="busy()" (click)="remove()">
+        Ja, verwijderen
+      </button>
+    } @else if (changed()) {
+      <p><button type="button" (click)="confirming.set(true)">Verwijderen</button></p>
+    }
+    <app-icon-picker [chosen]="icon()" (choose)="icon.set($event)" />
+  }
+</app-sheet>

@@ -24,7 +24,11 @@ public class ApiException extends ErrorResponseException {
 	}
 
 	public static ApiException notFound() {
-		return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND");
+		return notFound("NOT_FOUND");
+	}
+
+	public static ApiException notFound(String code) {
+		return new ApiException(HttpStatus.NOT_FOUND, code);
 	}
 
 	public static ApiException conflict(String code) {

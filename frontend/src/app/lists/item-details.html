@@ -26,6 +26,9 @@
             ? 'WaterPeijl onthoudt dit voor al jullie lijsten.'
             : 'Dit geldt alleen op deze lijst.'
         }}
+        @if (look().storeCategory || look().storeIcon) {
+          In {{ shop()?.name }} geldt een eigen keuze.
+        }
       </p>
       @if (item().status === 'OPEN') {
         <div class="sections" role="group" aria-label="Wanneer">
@@ -84,6 +87,9 @@
     }
     @case ('category') {
       <button type="button" data-start (click)="open('details')">Terug</button>
+      @if (shop(); as shop) {
+        <app-scope-choice [store]="shop.name" [(scope)]="scope" />
+      }
       <h3>Categorie</h3>
       <ul class="rows">
         @for (category of categories(); track category.id) {
@@ -91,7 +97,7 @@
             <button
               type="button"
               class="choice"
-              [attr.aria-pressed]="category.id === look().category?.id"
+              [attr.aria-pressed]="category.id === current().category?.id"
               (click)="chooseCategory(category.id)"
             >
               @if (category.icon) {
@@ -105,7 +111,11 @@
         }
       </ul>
       <div class="actions">
-        @if (look().ownCategory) {
+        @if (scope() === 'store') {
+          @if (look().storeCategory) {
+            <button type="button" (click)="chooseCategory('')">Gebruik algemene instelling</button>
+          }
+        } @else if (current().ownCategory) {
           <button type="button" (click)="chooseCategory('')">
             {{ list().type === 'ALGEMEEN' ? 'Geen categorie' : 'Automatisch kiezen' }}
           </button>
@@ -117,10 +127,17 @@
     }
     @case ('icon') {
       <button type="button" data-start (click)="open('details')">Terug</button>
-      @if (look().ownIcon) {
+      @if (shop(); as shop) {
+        <app-scope-choice [store]="shop.name" [(scope)]="scope" />
+      }
+      @if (scope() === 'store') {
+        @if (look().storeIcon) {
+          <button type="button" (click)="chooseIcon('')">Gebruik algemene instelling</button>
+        }
+      } @else if (current().ownIcon) {
         <button type="button" class="automatic" (click)="chooseIcon('')">Automatisch kiezen</button>
       }
-      <app-icon-picker [chosen]="look().icon" (choose)="chooseIcon($event)" />
+      <app-icon-picker [chosen]="current().icon" (choose)="chooseIcon($event)" />
     }
     @case ('new-category') {
       <button type="button" data-start (click)="open('category')">Terug</button>

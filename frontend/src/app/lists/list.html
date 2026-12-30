@@ -16,6 +16,21 @@
       </button>
     }
   </div>
+  @if (isGroceries() && catalog.stores().length) {
+    <select
+      #store
+      class="store"
+      aria-label="Supermarkt"
+      (change)="choice.choose(store.value || null)"
+    >
+      <option value="" [selected]="!currentStore()">Geen supermarkt</option>
+      @for (one of catalog.stores(); track one.id) {
+        <option [value]="one.id" [selected]="one.id === currentStore()?.id">{{ one.name }}</option>
+      }
+    </select>
+  } @else if (isGroceries()) {
+    <a class="store" routerLink="/supermarkten">Supermarkt toevoegen</a>
+  }
   @if (canEdit()) {
     <app-add-field class="add" [list]="list" />
   } @else {
@@ -44,6 +59,22 @@
     } @else {
       <p>De lijst is leeg.</p>
     }
+  }
+  @if (isGroceries() && trips.question(); as trip) {
+    <section class="together" aria-labelledby="together">
+      <div>
+        <h2 id="together">Samen boodschappen gedaan?</h2>
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Niet meer vragen"
+          (click)="trips.dismiss(trip)"
+        >
+          <app-icon name="sluiten" />
+        </button>
+      </div>
+      <app-together [trip]="trip" [closeWhenAlone]="true" />
+    </section>
   }
   @if (canEdit() || store.someday().length) {
     <details #someday class="someday" [open]="somedayOpen()" (toggle)="openSomeday(someday.open)">

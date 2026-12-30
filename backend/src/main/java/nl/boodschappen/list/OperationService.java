@@ -16,6 +16,8 @@ import nl.boodschappen.list.Item.Status;
 import nl.boodschappen.list.ItemRepository.StoredItem;
 import nl.boodschappen.list.ListAccess.ListRole;
 import nl.boodschappen.list.ListEvents.ItemsChanged;
+import nl.boodschappen.store.Stores;
+import nl.boodschappen.trip.Trips;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,8 @@ class OperationService {
 
 	private static final int MAX_QUANTITY = 50;
 
+	private static final String GROCERIES = "BOODSCHAPPEN";
+
 	private final JdbcClient jdbc;
 
 	private final ItemRepository items;
@@ -46,20 +50,30 @@ class OperationService {
 
 	private final HouseholdCatalog catalog;
 
+	private final Stores stores;
+
+	private final Trips trips;
+
+	private final HouseholdLock household;
+
 	OperationService(JdbcClient jdbc, ItemRepository items, ListAccess access, Clock clock,
-			ApplicationEventPublisher events, HouseholdCatalog catalog) {
+			ApplicationEventPublisher events, HouseholdCatalog catalog, Stores stores, Trips trips,
+			HouseholdLock household) {
 		this.jdbc = jdbc;
 		this.items = items;
 		this.access = access;
 		this.clock = clock;
 		this.events = events;
 		this.catalog = catalog;
+		this.stores = stores;
+		this.trips = trips;
+		this.household = household;
 	}
 
 	@Transactional
 	Result apply(UUID listId, Operation operation, CurrentUser user) {
-		if (operation.choosesLook()) {
-			catalog.lockHouseholdOf(listId);
+		if (operation.touchesHousehold()) {
+			household.lockHouseholdOf(listId);
 		}
 		// The lock puts simultaneous changes to one list in a queue.
 		LockedList list = jdbc.sql("select id, revision, household_id, type from shopping_list where id = ? for update")
@@ -140,29 +154,44 @@ class OperationService {
 			case WIJZIGEN -> {
 				String name = operation.name() == null ? item.name() : name(operation.name());
 				boolean otherProduct = !ItemRepository.nameKey(name).equals(ItemRepository.nameKey(item.name()));
-				Choice look = operation.applyTo(otherProduct ? remembered(list, name) : new Choice(item.category(), item.icon()));
+				Choice current = otherProduct ? remembered(list, name) : new Choice(item.category(), item.icon());
+				boolean forOneStore = operation.choosesLook() && operation.storeId() != null;
+				Choice look = forOneStore ? current : operation.applyTo(current);
 				Item changed = new Item(item.id(), name,
 						operation.quantity() == null ? item.quantity() : quantity(operation.quantity()),
 						operation.note() == null ? item.note() : note(operation.note()), item.status(), item.roundId(), item.addedAt(),
 						item.boughtAt(), operation.section() == null ? item.section() : operation.section(), look.category(), look.icon());
 				freeName(list.id(), changed, revision);
 				items.update(changed, false, revision);
-				if (operation.choosesLook() && access.householdOf(user.id()).filter(list.householdId()::equals).isPresent()) {
-					catalog.remember(list.householdId(), list.type(), ItemRepository.nameKey(name), operation.applyTo(remembered(list, name)),
-							list.id());
+				if (operation.choosesLook()) {
+					boolean member = access.isMember(list.householdId(), user.id());
+					if (forOneStore) {
+						if (!member || !list.type().equals(GROCERIES)) {
+							throw Stores.gone();
+						}
+						stores.choose(list.householdId(), operation.storeId(), ItemRepository.nameKey(name), operation::applyTo);
+					}
+					else if (member) {
+						catalog.remember(list.householdId(), list.type(), ItemRepository.nameKey(name),
+								operation.applyTo(remembered(list, name)), list.id());
+					}
 				}
 			}
 			case AFVINKEN -> {
 				if (currentRound && item.status() == Status.OPEN) {
 					Item bought = item.with(Status.GEKOCHT, time(operation.at()));
 					items.update(bought, false, revision);
-					items.recordPurchase(bought, user.id(), Text.optional(operation.categoryName(), 40, "CATEGORY_INVALID"));
+					String store = stores.nameFor(operation.storeId(), list.householdId()).orElse(null);
+					items.recordPurchase(bought, user.id(), Text.optional(operation.categoryName(), 40, "CATEGORY_INVALID"),
+							store == null ? null : operation.storeId(), store);
+					purchasesChanged(list, bought.boughtAt());
 				}
 			}
 			case TERUGZETTEN -> {
 				if (currentRound && item.status() == Status.GEKOCHT) {
 					items.update(item.with(Status.OPEN, null), false, revision);
 					items.voidPurchase(item.roundId());
+					purchasesChanged(list, item.boughtAt());
 				}
 			}
 			case VERWIJDEREN -> items.update(item, true, revision);
@@ -173,6 +202,12 @@ class OperationService {
 			case TOEVOEGEN -> throw new IllegalArgumentException("Handled in add");
 		}
 		return item.id();
+	}
+
+	private void purchasesChanged(LockedList list, Instant at) {
+		if (list.type().equals(GROCERIES)) {
+			trips.purchasesChanged(list.householdId(), at);
+		}
 	}
 
 	/** An item that was only bought before makes room; its purchases stay. */
@@ -230,12 +265,20 @@ class OperationService {
 
 	}
 
-	/** In WIJZIGEN a missing field stays as it is, and an empty text clears it. AFVINKEN sends the category as shown. */
+	/**
+	 * In WIJZIGEN a missing field stays as it is, and an empty text clears it. AFVINKEN sends the category as shown.
+	 * The store is where someone is shopping, or the only one for which a category or icon is chosen.
+	 */
 	record Operation(UUID id, Type type, UUID itemId, UUID roundId, String name, String quantity, String note, Instant at,
-			Section section, String category, String icon, String categoryName) {
+			Section section, String category, String icon, String categoryName, UUID storeId) {
 
 		boolean choosesLook() {
 			return type == Type.WIJZIGEN && (category != null || icon != null);
+		}
+
+		/** Choices and purchases count for more than this list. */
+		boolean touchesHousehold() {
+			return choosesLook() || type == Type.AFVINKEN || type == Type.TERUGZETTEN;
 		}
 
 		Choice applyTo(Choice choice) {

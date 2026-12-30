@@ -1,0 +1,45 @@
+.handle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-left: -12px;
+  color: var(--color-text-muted);
+  cursor: grab;
+  // Otherwise the page scrolls instead.
+  touch-action: none;
+}
+
+// The row that is being dragged is moved out of its list.
+.cdk-drag-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px rgb(from var(--color-text) r g b / 0.2);
+  list-style: none;
+
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+
+.cdk-drop-list-dragging li:not(.cdk-drag-placeholder),
+.cdk-drag-animating {
+  transition: transform 0.18s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdk-drop-list-dragging li:not(.cdk-drag-placeholder),
+  .cdk-drag-animating {
+    transition: none;
+  }
+}

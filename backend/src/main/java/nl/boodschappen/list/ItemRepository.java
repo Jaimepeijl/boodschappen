@@ -77,16 +77,22 @@ class ItemRepository {
 		jdbc.sql("update list_item set added_by = ? where id = ?").params(userId, itemId).update();
 	}
 
-	/** One purchase per round. Checking off again after an undo brings the same purchase back. */
-	void recordPurchase(Item item, UUID boughtBy, String categoryName) {
+	/**
+	 * One purchase per round. Checking off again after an undo brings the same purchase back. It does not
+	 * count for the household when the owner has left and took this private list along.
+	 */
+	void recordPurchase(Item item, UUID boughtBy, String categoryName, UUID storeId, String storeName) {
 		jdbc.sql("""
 				insert into purchase (id, round_id, item_id, list_id, list_name, list_type, product_name, added_by, bought_by, bought_at,
-				  category_name)
-				select ?, i.round_id, i.id, l.id, l.name, l.type, i.name, i.added_by, ?, ?, ?
+				  category_name, store_id, store_name, household_id)
+				select ?, i.round_id, i.id, l.id, l.name, l.type, i.name, i.added_by, ?, ?, ?, ?, ?,
+				  (select h.household_id from household_member h where h.household_id = l.household_id and h.user_id = l.owner_id)
 				from list_item i join shopping_list l on l.id = i.list_id where i.id = ?
 				on conflict (round_id) do update set bought_by = excluded.bought_by, bought_at = excluded.bought_at,
-				  list_name = excluded.list_name, product_name = excluded.product_name, category_name = excluded.category_name, voided_at = null""")
-			.params(UUID.randomUUID(), boughtBy, utc(item.boughtAt()), categoryName, item.id())
+				  list_name = excluded.list_name, product_name = excluded.product_name, category_name = excluded.category_name,
+				  store_id = excluded.store_id, store_name = excluded.store_name, household_id = excluded.household_id, no_trip = false,
+				  voided_at = null""")
+			.params(UUID.randomUUID(), boughtBy, utc(item.boughtAt()), categoryName, storeId, storeName, item.id())
 			.update();
 	}
 

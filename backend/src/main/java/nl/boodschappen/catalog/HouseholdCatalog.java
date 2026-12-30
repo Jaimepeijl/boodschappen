@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import nl.boodschappen.common.ApiException;
+import nl.boodschappen.list.HouseholdLock;
 import nl.boodschappen.list.ListAccess;
 import nl.boodschappen.list.ListEvents.ItemsChanged;
 import org.springframework.context.ApplicationEventPublisher;
@@ -15,9 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * What a household chose for its products and categories. The built-in catalogue is part of the
  * Angular app, so the server does not know which categories exist.
- *
- * <p>These changes touch several lists. To avoid deadlocks they first lock the household, then
- * lists in the order of their IDs. Other changes lock a single list and nothing after it.
+ * Every change needs the {@link HouseholdLock}, because it can touch several lists.
  */
 @Component
 public class HouseholdCatalog {
@@ -30,8 +29,11 @@ public class HouseholdCatalog {
 
 	private final ApplicationEventPublisher events;
 
-	HouseholdCatalog(JdbcClient jdbc, ApplicationEventPublisher events) {
+	private final HouseholdLock household;
+
+	HouseholdCatalog(JdbcClient jdbc, ApplicationEventPublisher events, HouseholdLock household) {
 		this.jdbc = jdbc;
+		this.household = household;
 		this.events = events;
 	}
 
@@ -44,14 +46,6 @@ public class HouseholdCatalog {
 			throw ApiException.badRequest("CATEGORY_INVALID");
 		}
 		return raw;
-	}
-
-	/** Call this before locking a list on which a choice is made. */
-	public void lockHouseholdOf(UUID listId) {
-		jdbc.sql("select h.id from household h join shopping_list l on l.household_id = h.id where l.id = ? for no key update of h")
-			.param(listId)
-			.query(UUID.class)
-			.optional();
 	}
 
 	public Optional<Choice> remembered(UUID householdId, String listType, String nameKey) {
@@ -139,7 +133,7 @@ public class HouseholdCatalog {
 
 	@Transactional
 	void save(UUID householdId, Category category) {
-		lock(householdId);
+		household.lock(householdId);
 		boolean nameInUse = jdbc.sql("""
 				select exists (select 1 from household_category where household_id = ? and list_type = ? and lower(name) = lower(?) and id <> ?)""")
 			.params(householdId, category.listType(), category.name(), category.id())
@@ -159,17 +153,13 @@ public class HouseholdCatalog {
 	/** Products in it stay; without their category they belong to "Overig". */
 	@Transactional
 	void delete(UUID householdId, String id) {
-		lock(householdId);
+		household.lock(householdId);
 		String listType = jdbc.sql("delete from household_category where household_id = ? and id = ? returning list_type")
 			.params(householdId, id)
 			.query(String.class)
 			.optional()
 			.orElseThrow(ApiException::notFound);
 		showOnLists(householdId, listType);
-	}
-
-	private void lock(UUID householdId) {
-		jdbc.sql("select id from household where id = ? for no key update").param(householdId).query(UUID.class).single();
 	}
 
 	private void showOnLists(UUID householdId, String listType) {

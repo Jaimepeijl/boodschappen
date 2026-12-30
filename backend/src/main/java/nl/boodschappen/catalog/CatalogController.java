@@ -9,6 +9,8 @@ import nl.boodschappen.catalog.HouseholdCatalog.Product;
 import nl.boodschappen.common.ApiException;
 import nl.boodschappen.common.Text;
 import nl.boodschappen.list.ListAccess;
+import nl.boodschappen.store.Stores;
+import nl.boodschappen.store.Stores.Store;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,22 +30,26 @@ class CatalogController {
 
 	private final ListAccess access;
 
-	CatalogController(HouseholdCatalog catalog, ListAccess access) {
+	private final Stores stores;
+
+	CatalogController(HouseholdCatalog catalog, ListAccess access, Stores stores) {
 		this.catalog = catalog;
 		this.access = access;
+		this.stores = stores;
 	}
 
 	@GetMapping
 	Catalog all(@AuthenticationPrincipal CurrentUser user) {
 		return access.householdOf(user.id())
-			.map(household -> new Catalog(catalog.products(household), catalog.bought(user.id()), catalog.categories(household)))
-			.orElseGet(() -> new Catalog(List.of(), catalog.bought(user.id()), List.of()));
+			.map(household -> new Catalog(catalog.products(household), catalog.bought(user.id()), catalog.categories(household),
+					stores.of(household)))
+			.orElseGet(() -> new Catalog(List.of(), catalog.bought(user.id()), List.of(), List.of()));
 	}
 
 	@PutMapping("/categories/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void save(@PathVariable String id, @RequestBody CategoryChange input, @AuthenticationPrincipal CurrentUser user) {
-		UUID household = household(user);
+		UUID household = access.requireHousehold(user);
 		if (input.listType() == null) {
 			throw ApiException.badRequest("LIST_TYPE_INVALID");
 		}
@@ -54,11 +60,7 @@ class CatalogController {
 	@DeleteMapping("/categories/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void delete(@PathVariable String id, @AuthenticationPrincipal CurrentUser user) {
-		catalog.delete(household(user), id);
-	}
-
-	private UUID household(CurrentUser user) {
-		return access.householdOf(user.id()).orElseThrow(ApiException::notFound);
+		catalog.delete(access.requireHousehold(user), id);
 	}
 
 	enum ListType {
@@ -67,7 +69,7 @@ class CatalogController {
 
 	}
 
-	record Catalog(List<Product> products, List<Bought> bought, List<Category> categories) {
+	record Catalog(List<Product> products, List<Bought> bought, List<Category> categories, List<Store> stores) {
 	}
 
 	record CategoryChange(ListType listType, String name, String icon) {

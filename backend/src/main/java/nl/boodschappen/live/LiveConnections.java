@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import nl.boodschappen.list.ListAccess;
 import nl.boodschappen.list.ListEvents.ItemsChanged;
 import nl.boodschappen.list.ListEvents.ListsChanged;
+import nl.boodschappen.trip.TripEvents.TripsChanged;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -66,6 +67,13 @@ class LiveConnections {
 	@TransactionalEventListener(fallbackExecution = true)
 	void listsChanged(ListsChanged change) {
 		connections.forEach(connection -> connection.signal("lijsten", Map.of()));
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	void tripsChanged(TripsChanged change) {
+		Thread.startVirtualThread(() -> connections.stream()
+			.filter(connection -> access.isMember(change.householdId(), connection.userId))
+			.forEach(connection -> connection.signal("tochten", Map.of())));
 	}
 
 	/** The server waits for open requests before it stops. */

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
-import { ANNA, GUEST, JAIME, TestApp } from '../testing';
+import { aList, anItem as item, ANNA, GUEST, JAIME, TestApp } from '../testing';
 import { LocalDb, Stored } from '../common/local-db';
 import { ChangeQueue } from './change-queue';
 import { Item, ShoppingList } from './list.models';
@@ -10,36 +10,8 @@ import { ListStore } from './list.store';
 const url = () => TestBed.inject(Router).url;
 const OPERATIONS = '/api/lists/7/operations';
 
-function item(id: string, name: string, change: Partial<Item> = {}): Item {
-  return {
-    id,
-    name,
-    quantity: null,
-    note: null,
-    status: 'OPEN',
-    roundId: `r-${id}`,
-    addedAt: '2027-01-01T10:00:00Z',
-    boughtAt: null,
-    section: 'NU',
-    category: null,
-    icon: null,
-    ...change,
-  };
-}
-
-function list(items: Item[], change: Partial<ShoppingList> = {}): ShoppingList {
-  return {
-    id: '7',
-    name: 'Week',
-    type: 'BOODSCHAPPEN',
-    role: 'EIGENAAR',
-    revision: 1,
-    ownHousehold: true,
-    categories: [],
-    items,
-    ...change,
-  };
-}
+const list = (items: Item[], change: Partial<ShoppingList> = {}) =>
+  aList('7', items, { name: 'Week', ...change });
 
 const summary = ({ items, ...list }: ShoppingList) => ({
   ...list,

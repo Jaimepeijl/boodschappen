@@ -1,19 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import Dexie from 'dexie';
-import { Pending, ShoppingList } from '../lists/list.models';
-import { clearDatabases } from '../testing';
+import { Pending } from '../lists/list.models';
+import { aCatalog, aList, clearDatabases } from '../testing';
 import { LocalDb } from './local-db';
 
-const list = (id: string): ShoppingList => ({
-  id,
-  name: 'Week',
-  type: 'BOODSCHAPPEN',
-  role: 'EIGENAAR',
-  revision: 1,
-  ownHousehold: true,
-  categories: [],
-  items: [],
-});
+const list = (id: string) => aList(id, []);
 const pending = (id: string, order: number, listId = '7'): Pending => ({
   order,
   listId,
@@ -73,11 +64,9 @@ describe('LocalDb', () => {
     await old.table('lists').put(list('7'));
     await old.table('queue').put(pending('a', 1));
     old.close();
-    const catalog = {
-      products: [{ listType: 'ALGEMEEN' as const, nameKey: 'trui', category: 'x', icon: null }],
-      bought: [],
-      categories: [],
-    };
+    const catalog = aCatalog({
+      products: [{ listType: 'ALGEMEEN', nameKey: 'trui', category: 'x', icon: null }],
+    });
     const db = restart();
     expect(await db.open('u1')).toEqual({ lists: [list('7')], queue: [pending('a', 1)] });
     await db.saveCatalog(catalog);

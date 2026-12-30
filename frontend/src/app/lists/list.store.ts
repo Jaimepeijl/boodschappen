@@ -310,7 +310,7 @@ export class ListStore implements QueueListener {
     if (this.copies().get(id)?.ownHousehold) this.refreshCatalog();
   }
 
-  private refreshCatalog(): void {
+  refreshCatalog(): void {
     void this.once('catalog', () => this.catalog.refresh());
   }
 
@@ -382,7 +382,12 @@ export class ListStore implements QueueListener {
   check(item: Item): void {
     const list = this.list();
     const categoryName = list ? this.catalog.look(item, list).category?.name : undefined;
-    this.apply('AFVINKEN', item.id, { roundId: item.roundId, categoryName });
+    const storeId = list ? this.catalog.storeFor(list)?.id : undefined;
+    this.apply('AFVINKEN', item.id, {
+      roundId: item.roundId,
+      categoryName,
+      ...(storeId && { storeId }),
+    });
     this.toasts.show(`${item.name} gekocht`, () => this.uncheck(item.id));
   }
 
@@ -396,14 +401,16 @@ export class ListStore implements QueueListener {
       });
   }
 
-  change(item: Item, fields: ItemFields): void {
+  /** With a store, the category or icon counts only there. */
+  change(item: Item, fields: ItemFields, storeId?: string): void {
     const list = this.list();
+    const store = storeId ? { storeId } : {};
     const chosen = fields.category !== undefined || fields.icon !== undefined;
     const remember =
       list?.ownHousehold && chosen
         ? { listType: list.type, nameKey: nameKey(fields.name ?? item.name) }
         : undefined;
-    this.apply('WIJZIGEN', item.id, fields, { ...(remember && { remember }) });
+    this.apply('WIJZIGEN', item.id, { ...fields, ...store }, { ...(remember && { remember }) });
   }
 
   remove(item: Item): void {

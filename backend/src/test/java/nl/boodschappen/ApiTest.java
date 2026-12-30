@@ -91,6 +91,16 @@ public abstract class ApiTest {
 		return response.text("id");
 	}
 
+	protected static String createGeneralList(Api api) {
+		return api.post("/api/lists", Map.of("name", "Inpakken", "type", "ALGEMEEN", "sharedWithHousehold", true)).text("id");
+	}
+
+	protected static String createStore(Api api, String name) {
+		String id = UUID.randomUUID().toString();
+		assertThat(api.send("PUT", "/api/stores/" + id, Map.of("name", name)).status()).isEqualTo(204);
+		return id;
+	}
+
 	protected Api guest(Api owner, String list, String role, String username) {
 		return join(owner.post("/api/lists/" + list + "/invitations", Map.of("role", role)).text("path"), username);
 	}
@@ -112,6 +122,14 @@ public abstract class ApiTest {
 
 	protected static Api.Response send(Api api, String list, Map<String, Object> operation) {
 		return api.post("/api/lists/" + list + "/operations", operation);
+	}
+
+	/** Adds a product and checks it off. */
+	protected static Api.Response buy(Api api, String list, String name, Object... fields) {
+		var item = send(api, list, addition(name)).body().path("item");
+		Map<String, Object> checked = operation("AFVINKEN", item.path("id").asString(), fields);
+		checked.put("roundId", item.path("roundId").asString());
+		return send(api, list, checked);
 	}
 
 	protected static String token(String path) {

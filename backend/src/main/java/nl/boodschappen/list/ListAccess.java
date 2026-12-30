@@ -43,6 +43,14 @@ public class ListAccess {
 		return jdbc.sql("select household_id from household_member where user_id = ?").param(userId).query(UUID.class).optional();
 	}
 
+	public UUID requireHousehold(CurrentUser user) {
+		return householdOf(user.id()).orElseThrow(ApiException::notFound);
+	}
+
+	public boolean isMember(UUID householdId, UUID userId) {
+		return householdOf(userId).filter(householdId::equals).isPresent();
+	}
+
 	public boolean mayView(UUID listId, UUID userId) {
 		return role(listId, userId).isPresent();
 	}

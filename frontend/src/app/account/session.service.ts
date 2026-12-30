@@ -3,13 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { firstValueFrom, fromEvent } from 'rxjs';
-import {
-  rememberLastList,
-  rememberUser,
-  storedUser,
-  USER_KEY,
-  rememberSomedayOpen,
-} from '../common/storage';
+import { forgetChoices, rememberUser, storedUser, USER_KEY } from '../common/storage';
 import { StatusService } from '../status/status.service';
 
 export interface User {
@@ -78,8 +72,7 @@ export class SessionService {
 
   async logout(): Promise<void> {
     await firstValueFrom(this.http.post('/api/logout', null));
-    rememberLastList(null);
-    rememberSomedayOpen(false);
+    forgetChoices();
     this.forget();
   }
 

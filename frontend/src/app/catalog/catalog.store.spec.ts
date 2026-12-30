@@ -4,41 +4,10 @@ import { User } from '../account/session.service';
 import { LocalDb } from '../common/local-db';
 import { Item, ListType, ShoppingList } from '../lists/list.models';
 import { ListStore } from '../lists/list.store';
-import { ANNA, GUEST, JAIME, TestApp } from '../testing';
+import { aCatalog, aList as list, anItem as item, ANNA, GUEST, JAIME, TestApp } from '../testing';
 import { Catalog, CatalogStore } from './catalog.store';
 
-function item(id: string, name: string, change: Partial<Item> = {}): Item {
-  return {
-    id,
-    name,
-    quantity: null,
-    note: null,
-    status: 'OPEN',
-    roundId: `r-${id}`,
-    addedAt: '2027-01-01T10:00:00Z',
-    boughtAt: null,
-    section: 'NU',
-    category: null,
-    icon: null,
-    ...change,
-  };
-}
-
-function list(id: string, items: Item[], change: Partial<ShoppingList> = {}): ShoppingList {
-  return {
-    id,
-    name: `Lijst ${id}`,
-    type: 'BOODSCHAPPEN',
-    role: 'EIGENAAR',
-    revision: 1,
-    ownHousehold: true,
-    categories: [],
-    items,
-    ...change,
-  };
-}
-
-const EMPTY: Catalog = { products: [], bought: [], categories: [] };
+const EMPTY = aCatalog();
 const bought = (name: string, count: number, listType: ListType = 'BOODSCHAPPEN') => ({
   listType,
   name,
@@ -47,26 +16,12 @@ const bought = (name: string, count: number, listType: ListType = 'BOODSCHAPPEN'
 const store = () => TestBed.inject(ListStore);
 const catalog = () => TestBed.inject(CatalogStore);
 
-/** Opens the first list; the phone knows all of them. */
-async function openLists(lists: ShoppingList[], remembered = EMPTY, user: User = JAIME) {
-  const app = await TestApp.open(`/lijsten/${lists[0].id}`, user);
-  await app.answer('GET', `/api/lists/${lists[0].id}`, lists[0]);
-  await app.answer(
-    'GET',
-    '/api/lists',
-    lists.map(({ items, ...one }) => ({ ...one, openCount: items.length })),
-  );
-  for (const other of lists.slice(1)) await app.answer('GET', `/api/lists/${other.id}`, other);
-  await app.answer('GET', '/api/catalog', remembered);
-  return app;
-}
-
 const shown = (groups = store().groups()) =>
   groups.map(({ category, rows }) => [category?.name ?? null, ...rows.map((r) => r.item.name)]);
 
 describe('Categorie en icoon van een product', () => {
   it('kiest eerst wat bij het product staat, dan wat onthouden is, dan de catalogus', async () => {
-    await openLists(
+    await TestApp.openLists(
       [
         list('7', [
           item('a', 'Melk', { category: 'baby' }),
@@ -98,7 +53,7 @@ describe('Categorie en icoon van een product', () => {
 
   it('toont een onbekende categorie als Overig en een veranderde naam overal', async () => {
     const own = [{ id: 'zuivel-eieren', name: 'Koeling', icon: 'ice' }];
-    await openLists([
+    await TestApp.openLists([
       list('7', [item('a', 'Melk'), item('b', 'Brood', { category: 'weg' })], { categories: own }),
     ]);
     expect(shown()).toEqual([
@@ -110,7 +65,7 @@ describe('Categorie en icoon van een product', () => {
 
   it('deelt een andere lijst alleen in met eigen categorieën', async () => {
     const type = 'ALGEMEEN' as const;
-    const app = await openLists([
+    const app = await TestApp.openLists([
       list('7', [item('a', 'Melk'), item('b', 'Trui')], {
         type,
         categories: [
@@ -144,7 +99,7 @@ describe('Onthouden', () => {
   ];
 
   it('geldt meteen op alle lijsten, ook zonder verbinding en na opnieuw openen', async () => {
-    let app = await openLists(two());
+    let app = await TestApp.openLists(two());
     store().change(store().open()[0], { category: 'baby', icon: 'jar' });
     await app.settle();
     await app.answer('POST', '/api/lists/7/operations', null, 0);
@@ -163,7 +118,7 @@ describe('Onthouden', () => {
   });
 
   it('blijft na het antwoord van de server bekend, ook als een ouder antwoord later komt', async () => {
-    const app = await openLists(two());
+    const app = await TestApp.openLists(two());
     void catalog().refresh();
     const [late] = app.http.match('/api/catalog');
     store().change(store().open()[0], { category: 'baby' });
@@ -190,7 +145,7 @@ describe('Onthouden', () => {
   });
 
   it('volgt een gezinslid dat een keuze weghaalt', async () => {
-    const app = await openLists([list('7', [item('a', 'Melk', { category: 'baby' })])], {
+    const app = await TestApp.openLists([list('7', [item('a', 'Melk', { category: 'baby' })])], {
       ...EMPTY,
       products: [{ listType: 'BOODSCHAPPEN', nameKey: 'melk', category: 'baby', icon: null }],
     });
@@ -202,7 +157,7 @@ describe('Onthouden', () => {
   });
 
   it('kan een keuze weer weghalen', async () => {
-    const app = await openLists([list('7', [item('a', 'Melk', { category: 'baby' })])], {
+    const app = await TestApp.openLists([list('7', [item('a', 'Melk', { category: 'baby' })])], {
       ...EMPTY,
       products: [{ listType: 'BOODSCHAPPEN', nameKey: 'melk', category: 'baby', icon: null }],
     });
@@ -212,7 +167,7 @@ describe('Onthouden', () => {
   });
 
   it('geeft een andere naam de categorie die daarbij hoort', async () => {
-    const app = await openLists([list('7', [item('a', 'Mlk', { category: 'baby' })])]);
+    const app = await TestApp.openLists([list('7', [item('a', 'Mlk', { category: 'baby' })])]);
     store().change(store().open()[0], { name: 'Melk' });
     await app.settle();
     expect(shown()).toEqual([['Zuivel & eieren', 'Melk']]);
@@ -220,7 +175,7 @@ describe('Onthouden', () => {
 
   it('geldt voor een gast alleen voor dat ene product', async () => {
     const guest = { role: 'BEWERKEN', ownHousehold: false } as const;
-    const app = await openLists(
+    const app = await TestApp.openLists(
       [list('7', [item('a', 'Melk')], guest), list('8', [item('c', 'Melk')], guest)],
       EMPTY,
       GUEST,
@@ -233,7 +188,7 @@ describe('Onthouden', () => {
   });
 
   it('houdt lijsten van het eigen huishouden en van een ander uit elkaar', async () => {
-    const app = await openLists([
+    const app = await TestApp.openLists([
       list('7', [item('a', 'Melk'), item('b', 'Brood')]),
       list('8', [item('c', 'Melk'), item('d', 'Brood')], { ownHousehold: false }),
     ]);
@@ -253,7 +208,7 @@ describe('Onthouden', () => {
   });
 
   it('gebruikt het eigen huishouden niet op een lijst van een ander', async () => {
-    await openLists([list('7', [item('a', 'Melk')], { ownHousehold: false })], {
+    await TestApp.openLists([list('7', [item('a', 'Melk')], { ownHousehold: false })], {
       ...EMPTY,
       products: [{ listType: 'BOODSCHAPPEN', nameKey: 'melk', category: 'baby', icon: null }],
     });
@@ -261,7 +216,7 @@ describe('Onthouden', () => {
   });
 
   it('stuurt bij het afvinken de categorie mee zoals die op het scherm staat', async () => {
-    const app = await openLists([list('7', [item('a', 'Melk')])]);
+    const app = await TestApp.openLists([list('7', [item('a', 'Melk')])]);
     store().check(store().open()[0]);
     await app.settle();
     const { request } = app.http.expectOne('/api/lists/7/operations');
@@ -270,7 +225,7 @@ describe('Onthouden', () => {
 
   it('wist het bij uitloggen en toont het nooit aan een ander', async () => {
     const remembered = { ...EMPTY, bought: [bought('Geheim', 9)] };
-    await openLists([list('7', [])], remembered);
+    await TestApp.openLists([list('7', [])], remembered);
     expect(catalog().favourites(store().list()!)).toContain('Geheim');
     await TestApp.open('/lijsten', ANNA, { keep: true });
     expect(catalog().suggestions('geh', list('7', []))).not.toContain('Geheim');
@@ -284,7 +239,7 @@ describe('Onthouden', () => {
     const { categories, ownHousehold, ...old } = list('7', [item('a', 'Melk')]);
     const { section, category, icon, ...milk } = old.items[0];
     expect([categories, ownHousehold, section, category, icon]).toBeDefined();
-    await openLists([list('7', [])]);
+    await TestApp.openLists([list('7', [])]);
     await TestBed.inject(LocalDb).saveList({ ...old, items: [milk] } as unknown as ShoppingList);
     const app = await TestApp.open('/lijsten/7', JAIME, { keep: true });
     expect(shown()).toEqual([['Zuivel & eieren', 'Melk']]);
@@ -307,7 +262,7 @@ describe('Suggesties', () => {
   };
 
   it('zet vaak gekochte producten voorop en noemt niets dubbel', async () => {
-    await openLists([list('7', [])], remembered);
+    await TestApp.openLists([list('7', [])], remembered);
     const found = catalog().suggestions('melk', store().list()!);
     expect(found.slice(0, 3)).toEqual(['melk', 'Melkbrood', 'Melkchocolade']);
     expect(found.length).toBe(5);
@@ -316,7 +271,7 @@ describe('Suggesties', () => {
   });
 
   it('kijkt voorbij de hoeveelheid, die bij het toevoegen blijft', async () => {
-    const app = await openLists([list('7', [])]);
+    const app = await TestApp.openLists([list('7', [])]);
     expect(catalog().suggestions('2 pakken me', store().list()!)[0]).toBe('Melk');
     store().add('2 pakken melk');
     await app.settle();
@@ -326,7 +281,7 @@ describe('Suggesties', () => {
 
   it('stelt niet voor wat al open staat, behalve om het uit Ooit te halen', async () => {
     const milk = item('a', 'Melk');
-    await openLists([list('7', [milk, item('b', 'Meloen', { section: 'OOIT' })])]);
+    await TestApp.openLists([list('7', [milk, item('b', 'Meloen', { section: 'OOIT' })])]);
     const current = store().list()!;
     expect(catalog().suggestions('melk', current)).not.toContain('Melk');
     expect(catalog().suggestions('meloen', current)).toContain('Meloen');
@@ -334,14 +289,14 @@ describe('Suggesties', () => {
   });
 
   it('gebruikt op een andere lijst alleen wat daar eerder is gekocht', async () => {
-    await openLists([list('7', [], { type: 'ALGEMEEN' })], remembered);
+    await TestApp.openLists([list('7', [], { type: 'ALGEMEEN' })], remembered);
     expect(catalog().suggestions('te', store().list()!)).toEqual(['Tentharing']);
     expect(catalog().suggestions('me', store().list()!)).toEqual([]);
     expect(catalog().favourites(store().list()!)).toEqual(['Tentharing']);
   });
 
   it('vult de favorieten aan met gewone boodschappen', async () => {
-    await openLists([list('7', [])], remembered);
+    await TestApp.openLists([list('7', [])], remembered);
     const favourites = catalog().favourites(store().list()!);
     expect(favourites.slice(0, 3)).toEqual(['Karnemelk', 'melk', 'Melkbrood']);
     expect(favourites.slice(3)).toEqual(['Aardappelen', 'Brood', 'Gehakt', 'Kaas', 'Pindakaas']);
@@ -350,7 +305,7 @@ describe('Suggesties', () => {
 
 describe('Ooit', () => {
   it('houdt Ooit apart, telt het niet mee en verplaatst met ongedaan maken', async () => {
-    const app = await openLists([
+    const app = await TestApp.openLists([
       list('7', [item('a', 'Melk'), item('b', 'Wijn', { section: 'OOIT' })]),
     ]);
     expect(shown()).toEqual([['Zuivel & eieren', 'Melk']]);

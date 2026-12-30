@@ -1,8 +1,7 @@
-import { expect, test } from '@playwright/test';
-import { add, createList, deleteLists, expectGoodPage, join, login, newLink, PASSWORD, unique, waitForServiceWorker } from './helpers';
+import { expect } from '@playwright/test';
+import { add, createList, expectGoodPage, join, login, newLink, PASSWORD, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
-test.afterEach(deleteLists);
 
 test('een gezin gebruikt samen een lijst', async ({ page, browser }) => {
   await login(page);

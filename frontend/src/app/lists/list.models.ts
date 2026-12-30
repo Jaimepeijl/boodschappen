@@ -57,6 +57,8 @@ export interface Operation extends ItemFields {
   at: string;
   /** Only for AFVINKEN: the category as shown at that moment. */
   categoryName?: string;
+  /** Where someone is shopping, or the only store for which a category or icon is chosen. */
+  storeId?: string;
 }
 
 /** A change the server has not confirmed yet. */
@@ -67,17 +69,22 @@ export interface Pending {
   operation: Operation;
   /** Only for undoing a deletion: what to show until the server answers. */
   item?: Item;
-  /** The household remembers this choice for the product on all lists of this kind. */
+  /** The household remembers this choice for the product, on all lists of this kind or in one store. */
   remember?: { listType: ListType; nameKey: string };
 }
 
 export const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
-/** Applies the choice of a category or icon. */
-export const choose = (item: Item, { category, icon }: Operation): Item => ({
-  ...item,
-  category: category === undefined ? item.category : category || null,
-  icon: icon === undefined ? item.icon : icon || null,
+/** Applies the choice of a category or icon. A choice for one store is not part of the item. */
+export const choose = (item: Item, operation: Operation): Item =>
+  operation.storeId ? item : { ...item, ...chosen(item, operation) };
+
+export const chosen = (
+  before: { category: string | null; icon: string | null },
+  { category, icon }: Pick<Operation, 'category' | 'icon'>,
+) => ({
+  category: category === undefined ? before.category : category || null,
+  icon: icon === undefined ? before.icon : icon || null,
 });
 
 /** Lists that an earlier version of the app kept on this phone miss the newer fields. */

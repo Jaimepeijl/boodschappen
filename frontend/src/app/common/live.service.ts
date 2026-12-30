@@ -15,6 +15,8 @@ export interface LiveHandlers {
   list(id: string, revision: number): void;
   /** Lists or access changed, or signals may have been missed. */
   lists(): void;
+  /** A shopping trip of the household changed. */
+  trips(): void;
 }
 
 /** Hears from the server that something changed, as long as the app is visible. */
@@ -64,6 +66,7 @@ export class LiveService {
     });
     on('lijsten', () => this.handlers?.lists());
     on('lijst', ({ id, revision }) => this.handlers?.list(id, revision));
+    on('tochten', () => this.handlers?.trips());
     on('ping', () => undefined);
     // The browser gives up after an error page of the tunnel, so always make a new connection.
     source.addEventListener('error', () => {
