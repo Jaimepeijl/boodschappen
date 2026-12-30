@@ -3,6 +3,8 @@ package nl.boodschappen.list;
 import java.util.List;
 import java.util.UUID;
 import nl.boodschappen.account.CurrentUser;
+import nl.boodschappen.catalog.HouseholdCatalog;
+import nl.boodschappen.catalog.HouseholdCatalog.Category;
 import nl.boodschappen.common.ApiException;
 import nl.boodschappen.common.Text;
 import nl.boodschappen.list.ListAccess.ListRole;
@@ -33,10 +35,13 @@ class ListController {
 
 	private final ListAccess access;
 
-	ListController(ListRepository lists, ItemRepository items, ListAccess access) {
+	private final HouseholdCatalog catalog;
+
+	ListController(ListRepository lists, ItemRepository items, ListAccess access, HouseholdCatalog catalog) {
 		this.lists = lists;
 		this.items = items;
 		this.access = access;
+		this.catalog = catalog;
 	}
 
 	@GetMapping
@@ -61,7 +66,9 @@ class ListController {
 	ShoppingList one(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
 		ListRole role = access.require(id, user, ListRole.BEKIJKEN);
 		Details list = lists.find(id);
-		return new ShoppingList(id, list.name(), list.type(), role, list.revision(), items.visible(id));
+		boolean ownHousehold = access.householdOf(user.id()).filter(list.householdId()::equals).isPresent();
+		return new ShoppingList(id, list.name(), list.type(), role, list.revision(), ownHousehold,
+				catalog.categories(list.householdId(), list.type().name()), items.visible(id));
 	}
 
 	@PatchMapping("/{id}")
@@ -80,7 +87,7 @@ class ListController {
 	}
 
 	private UUID household(CurrentUser user) {
-		return lists.householdOf(user.id()).orElseThrow(() -> ApiException.conflict("NO_HOUSEHOLD"));
+		return access.householdOf(user.id()).orElseThrow(() -> ApiException.conflict("NO_HOUSEHOLD"));
 	}
 
 	private static String name(String raw) {
@@ -96,7 +103,8 @@ class ListController {
 	record Created(UUID id) {
 	}
 
-	record ShoppingList(UUID id, String name, ListType type, ListRole role, long revision, List<Item> items) {
+	record ShoppingList(UUID id, String name, ListType type, ListRole role, long revision, boolean ownHousehold, List<Category> categories,
+			List<Item> items) {
 	}
 
 }

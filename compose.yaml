@@ -34,5 +34,35 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  backup:
+    # The same version as the database, for pg_dump.
+    image: postgres:18.7
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/usr/local/backup/backup.sh", "blijven"]
+    init: true
+    environment:
+      TZ: Europe/Amsterdam
+      PATH: /usr/local/backup:/usr/lib/postgresql/18/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      PGHOST: postgres
+      PGUSER: boodschappen
+      PGDATABASE: boodschappen
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Vul POSTGRES_PASSWORD in}
+    volumes:
+      - ./deploy/backup:/usr/local/backup:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    # Instead of the unused data volume of this image.
+    tmpfs: /var/lib/postgresql
+    mem_limit: 256m
+    healthcheck:
+      # Unhealthy when the newest backup is more than 26 hours old.
+      test: ["CMD-SHELL", "find /backups -name 'dag-*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 5s
+      retries: 1
+      start_period: 1m
+      start_interval: 2s
 volumes:
   postgres-data:

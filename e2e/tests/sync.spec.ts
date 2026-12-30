@@ -31,21 +31,31 @@ const shown = (page: Page) =>
   page.evaluate(() => {
     const texts = (selector: string) =>
       [...document.querySelectorAll(selector)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
-    const open = [...document.querySelectorAll('[data-testid="open"] .text')].map((row) =>
-      [...row.children].map((e) => e.textContent!.trim()).join(' '),
-    );
-    return { open, bought: texts('.bought .name') };
+    const rows = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((row) => [...row.children].map((e) => e.textContent!.trim()).join(' '));
+    return { open: rows('[data-testid="open"] .text').sort(), someday: rows('.someday .text').sort(), bought: texts('.bought .name') };
   });
+
+/** Headings, products and icons from top to bottom. */
+const layout = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="open"] :is(h2, .name, use), .someday :is(h2, .name, use)')].map(
+      (e) => e.getAttribute('href') ?? e.textContent!.trim(),
+    ),
+  );
 
 async function onServer(page: Page, id: string) {
   const list = await (await page.request.get(`/api/lists/${id}`)).json();
-  type Item = { id: string; name: string; quantity: string | null; note: string | null; status: string; addedAt: string; boughtAt: string };
+  type Item = { id: string; name: string; quantity: string | null; note: string | null; status: string; section: string; boughtAt: string };
   const items = list.items as Item[];
+  const rows = (section: string) =>
+    items
+      .filter((i) => i.status === 'OPEN' && i.section === section)
+      .map((i) => [i.name, i.quantity, i.note].filter(Boolean).join(' '))
+      .sort();
   return {
-    open: items
-      .filter((i) => i.status === 'OPEN')
-      .sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id))
-      .map((i) => [i.name, i.quantity, i.note].filter(Boolean).join(' ')),
+    open: rows('NU'),
+    someday: rows('OOIT'),
     bought: items
       .filter((i) => i.status === 'GEKOCHT')
       .sort((a, b) => b.boughtAt.localeCompare(a.boughtAt))
@@ -57,7 +67,11 @@ async function expectSame(phones: Page[], id: string): Promise<void> {
   for (const phone of phones) await expect(phone.getByTestId('status')).toHaveText('', { timeout: 40_000 });
   await expect(async () => {
     const server = await onServer(phones[0], id);
-    for (const phone of phones) expect(await shown(phone)).toEqual(server);
+    const first = await layout(phones[0]);
+    for (const phone of phones) {
+      expect(await shown(phone)).toEqual(server);
+      expect(await layout(phone)).toEqual(first);
+    }
   }).toPass({ timeout: 10_000 });
 }
 
@@ -109,7 +123,7 @@ test('wijzigingen overleven het sluiten van de app', async ({ page, context }, i
   await add(page, 'Melk');
   await add(page, 'Brood');
   const url = page.url();
-  await expect.poll(async () => (await onServer(page, id)).open).toEqual(['Melk', 'Brood']);
+  await expect.poll(async () => (await onServer(page, id)).open).toEqual(['Brood', 'Melk']);
   await waitForServiceWorker(page);
   await expectSame([page], id);
   await context.setOffline(true);
@@ -183,19 +197,27 @@ test('willekeurige wijzigingen op drie telefoons eindigen gelijk', async ({ page
 
   // The list can change just before a tap, exactly as in real life; that tap is then skipped.
   const quickly = { timeout: 400 };
+  const categories = ['Bakkerij', 'Dranken', 'Automatisch kiezen'];
   for (let step = 0; step < 15; step++) {
     for (const phone of phones) {
       const product = pick(products);
       const action = random();
       if (random() < 0.25) await phone.context().setOffline(random() < 0.6);
       const attempt = async () => {
-        if (action < 0.35) {
+        if (action < 0.3) {
           await phone.getByLabel(FIELD).fill(product, quickly);
           await phone.getByLabel(FIELD).press('Enter', quickly);
-        } else if (action < 0.7) {
+        } else if (action < 0.55) {
           await phone.getByRole('button', { name: new RegExp(`^${product}.* afvinken$`) }).tap(quickly);
-        } else if (action < 0.85) {
-          await phone.locator('details').evaluate((e: HTMLDetailsElement) => (e.open = true), undefined, quickly);
+        } else if (action < 0.65) {
+          await phone.getByRole('button', { name: `Details van ${product}` }).tap(quickly);
+          await phone.getByRole('button', { name: pick(['Nu nodig', 'Ooit']), exact: true }).tap(quickly);
+        } else if (action < 0.8) {
+          await phone.getByRole('button', { name: `Details van ${product}` }).tap(quickly);
+          await phone.getByRole('button', { name: /^Categorie / }).tap(quickly);
+          await phone.getByRole('button', { name: pick(categories), exact: true }).tap(quickly);
+        } else if (action < 0.9) {
+          await phone.locator('details:has(.bought)').evaluate((e: HTMLDetailsElement) => (e.open = true), undefined, quickly);
           await phone.getByRole('button', { name: `${product} weer op de lijst` }).tap(quickly);
         } else {
           await phone.getByRole('button', { name: `Details van ${product}` }).tap(quickly);

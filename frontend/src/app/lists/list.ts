@@ -1,29 +1,55 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CatalogStore, Group } from '../catalog/catalog.store';
 import { Icon } from '../common/icon';
+import { ProductIcon } from '../common/product-icon';
 import { Sheet } from '../common/sheet';
+import { isSomedayOpen, rememberSomedayOpen } from '../common/storage';
 import { Toast } from '../common/toast';
+import { AddField } from './add-field';
+import { ItemDetails } from './item-details';
+import { ItemRow } from './item-row';
 import { ListStore } from './list.store';
 import { SharePanel } from './share-panel';
 
 @Component({
   selector: 'app-list',
-  imports: [Icon, NgTemplateOutlet, RouterLink, SharePanel, Sheet, Toast],
+  imports: [
+    AddField,
+    Icon,
+    ItemDetails,
+    ItemRow,
+    NgTemplateOutlet,
+    ProductIcon,
+    RouterLink,
+    SharePanel,
+    Sheet,
+    Toast,
+  ],
   templateUrl: './list.html',
   styleUrl: './list.scss',
 })
 export class ListPage {
   readonly id = input.required<string>();
   protected readonly store = inject(ListStore);
+  private readonly catalog = inject(CatalogStore);
   /** Only the list of this address, also while the next one is loading. */
   protected readonly list = computed(() => {
     const list = this.store.list();
     return list?.id === this.id() ? list : null;
   });
   protected readonly canEdit = computed(() => this.list()?.role !== 'BEKIJKEN');
+  protected readonly favourites = computed(() => {
+    const list = this.list();
+    return list ? this.catalog.favourites(list) : [];
+  });
+  protected readonly somedayOpen = signal(isSomedayOpen());
+  protected readonly somedayCount = computed(() =>
+    this.store.someday().reduce((count, group) => count + group.rows.length, 0),
+  );
   protected readonly sharing = signal(false);
-  private readonly detailsId = signal<string | null>(null);
+  protected readonly detailsId = signal<string | null>(null);
   protected readonly details = computed(() => {
     const id = this.store.currentId(this.detailsId() ?? '');
     return this.list()?.items.find((item) => item.id === id) ?? null;
@@ -36,16 +62,11 @@ export class ListPage {
     });
   }
 
-  protected add(event: Event, field: HTMLInputElement): void {
-    event.preventDefault();
-    const name = field.value.trim();
-    if (name) this.store.add(name);
-    field.value = '';
-    field.focus();
+  protected openSomeday(open: boolean): void {
+    this.somedayOpen.set(open);
+    rememberSomedayOpen(open);
   }
 
-  protected showDetails(event: Event | null, id: string | null): void {
-    event?.preventDefault();
-    this.detailsId.set(id);
-  }
+  /** Templates do not know the types of what they are given. */
+  protected readonly asGroups = (groups: Group[]) => groups;
 }

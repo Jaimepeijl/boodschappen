@@ -1,0 +1,86 @@
+<h1>Categorieën</h1>
+@if (session.user()?.household) {
+  <p class="muted">Wat je hier verandert, geldt op alle lijsten van jullie huishouden.</p>
+  <h2>Boodschappen</h2>
+  <ul class="rows" data-testid="boodschappen">
+    @for (category of groceries(); track category.id) {
+      <li>
+        <app-product-icon [name]="category.icon" />
+        <span class="grow">{{ category.name }}</span>
+        @if (category.id !== 'overig') {
+          <button
+            type="button"
+            class="icon-button"
+            [attr.aria-label]="category.name + ' wijzigen'"
+            (click)="edit('BOODSCHAPPEN', category)"
+          >
+            <app-icon name="meer" />
+          </button>
+        }
+      </li>
+    }
+  </ul>
+  <h2>Andere lijsten</h2>
+  <ul class="rows">
+    @for (category of general(); track category.id) {
+      <li>
+        @if (category.icon) {
+          <app-product-icon [name]="category.icon" />
+        }
+        <span class="grow">{{ category.name }}</span>
+        <button
+          type="button"
+          class="icon-button"
+          [attr.aria-label]="category.name + ' wijzigen'"
+          (click)="edit('ALGEMEEN', category)"
+        >
+          <app-icon name="meer" />
+        </button>
+      </li>
+    } @empty {
+      <li class="muted">Bijvoorbeeld Kleding, voor een paklijst.</li>
+    }
+  </ul>
+  <button type="button" class="primary" (click)="edit('ALGEMEEN')">Nieuwe categorie</button>
+} @else {
+  <p>Hiervoor moet je in een huishouden zitten.</p>
+}
+<p><a routerLink="/huishouden">Terug naar huishouden</a></p>
+@if (editing(); as category) {
+  <app-sheet
+    [label]="category.isNew ? 'Nieuwe categorie' : 'Categorie wijzigen'"
+    (closed)="editing.set(null)"
+  >
+    <form (submit)="save($event, field)">
+      <label>
+        Naam
+        <input
+          #field
+          name="categoryName"
+          maxlength="40"
+          autocomplete="off"
+          [value]="category.name"
+        />
+      </label>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <button class="primary" [disabled]="busy()">Opslaan</button>
+    </form>
+    @if (changed() && category.type === 'BOODSCHAPPEN') {
+      <p>
+        <button type="button" [disabled]="busy()" (click)="remove(category.id)">
+          Oorspronkelijke naam terugzetten
+        </button>
+      </p>
+    } @else if (changed() && confirming()) {
+      <p>Producten in {{ category.name }} komen onder Overig te staan.</p>
+      <button type="button" class="danger" [disabled]="busy()" (click)="remove(category.id)">
+        Ja, verwijderen
+      </button>
+    } @else if (changed()) {
+      <p><button type="button" (click)="confirming.set(true)">Verwijderen</button></p>
+    }
+    <app-icon-picker [chosen]="category.icon" (choose)="chooseIcon($event)" />
+  </app-sheet>
+}

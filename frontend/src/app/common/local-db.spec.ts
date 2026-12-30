@@ -10,6 +10,8 @@ const list = (id: string): ShoppingList => ({
   type: 'BOODSCHAPPEN',
   role: 'EIGENAAR',
   revision: 1,
+  ownHousehold: true,
+  categories: [],
   items: [],
 });
 const pending = (id: string, order: number, listId = '7'): Pending => ({
@@ -63,6 +65,23 @@ describe('LocalDb', () => {
     db = restart();
     expect((await db.open('u1')).queue).toEqual([pending('a', 1)]);
     await vi.waitFor(async () => expect(await Dexie.getDatabaseNames()).toEqual(['waterpeijl-u1']));
+  });
+
+  it('bewaart wat het huishouden onthoudt, ook als de vorige versie al gegevens had', async () => {
+    const old = new Dexie('waterpeijl-u1');
+    old.version(1).stores({ lists: 'id', queue: 'operation.id, order, listId' });
+    await old.table('lists').put(list('7'));
+    await old.table('queue').put(pending('a', 1));
+    old.close();
+    const catalog = {
+      products: [{ listType: 'ALGEMEEN' as const, nameKey: 'trui', category: 'x', icon: null }],
+      bought: [],
+      categories: [],
+    };
+    const db = restart();
+    expect(await db.open('u1')).toEqual({ lists: [list('7')], queue: [pending('a', 1)] });
+    await db.saveCatalog(catalog);
+    expect((await restart().open('u1')).catalog).toEqual(catalog);
   });
 
   it('wist alles bij het uitloggen', async () => {

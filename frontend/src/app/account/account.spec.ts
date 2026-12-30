@@ -218,6 +218,7 @@ describe('Huishouden', () => {
     await app.answer('GET', '/api/session', { user: { ...ANNA, household: null } });
     expect(app.page.querySelector('[role="alert"]')).toBeNull();
     expect(app.findButton('Uitloggen')).toBeDefined();
+    expect(app.page.querySelector('a[href="/licenties.txt"]')).not.toBeNull();
   });
 
   it('toont een gast alleen het eigen account', async () => {

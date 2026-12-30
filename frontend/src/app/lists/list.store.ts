@@ -4,6 +4,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { firstValueFrom, fromEvent } from 'rxjs';
 import { SessionService } from '../account/session.service';
+import { CatalogStore, Group } from '../catalog/catalog.store';
+import { parse, Typed } from '../catalog/match';
 import { errorCode, errorMessage, isConnectionError } from '../common/errors';
 import { LocalDb } from '../common/local-db';
 import { lastList, rememberLastList } from '../common/storage';
@@ -12,12 +14,16 @@ import { StatusService } from '../status/status.service';
 import { Answer, ChangeQueue, QueueListener } from './change-queue';
 import {
   applyOperation,
+  choose,
+  complete,
   Item,
   ItemFields,
   ListSummary,
+  ListType,
   nameKey,
   Operation,
   Pending,
+  Section,
   ShoppingList,
 } from './list.models';
 
@@ -38,6 +44,7 @@ export class ListStore implements QueueListener {
   private readonly session = inject(SessionService);
   private readonly status = inject(StatusService);
   private readonly toasts = inject(ToastService);
+  private readonly catalog = inject(CatalogStore);
 
   private readonly copies = signal<ReadonlyMap<string, ShoppingList>>(new Map());
   private readonly synced = signal(false);
@@ -68,6 +75,10 @@ export class ListStore implements QueueListener {
       .filter((item) => item.status === 'OPEN')
       .sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id)),
   );
+  /** What is needed now, by category. */
+  readonly groups = computed(() => this.grouped('NU'));
+  /** What can wait until it is on offer. */
+  readonly someday = computed(() => this.grouped('OOIT'));
   readonly bought = computed(() =>
     (this.list()?.items ?? [])
       .filter((item) => item.status === 'GEKOCHT')
@@ -87,7 +98,8 @@ export class ListStore implements QueueListener {
     return [...this.copies().values()]
       .map((copy) => {
         const { items, ...list } = this.withChanges(copy);
-        return { ...list, openCount: items.filter((item) => item.status === 'OPEN').length };
+        const open = items.filter((item) => item.status === 'OPEN' && item.section === 'NU');
+        return { ...list, openCount: open.length };
       })
       .sort((a, b) => a.name.localeCompare(b.name, 'nl') || a.id.localeCompare(b.id));
   });
@@ -127,14 +139,16 @@ export class ListStore implements QueueListener {
   }
 
   private async read(userId: string): Promise<void> {
-    const { lists, queue } = await this.db.open(userId);
+    const { lists, queue, catalog } = await this.db.open(userId);
     if (userId !== this.owner) return;
-    this.copies.set(new Map(lists.map((list) => [list.id, list])));
+    this.copies.set(new Map(lists.map((list) => [list.id, complete(list)])));
     this.queue.restore(userId, queue);
+    this.catalog.restore(catalog);
   }
 
   private empty(): void {
     this.copies.set(new Map());
+    this.catalog.restore();
     this.synced.set(false);
     this.knownAs.set({});
     this.ownRevision.clear();
@@ -154,11 +168,21 @@ export class ListStore implements QueueListener {
   }
 
   private withChanges(list: ShoppingList): ShoppingList {
-    const items = this.queue
-      .pending()
-      .filter((pending) => pending.listId === list.id)
-      .reduce((items, { operation, item }) => applyOperation(items, operation, item), list.items);
+    const items = this.queue.pending().reduce((items, { listId, operation, item, remember }) => {
+      if (listId === list.id) return applyOperation(items, operation, item);
+      // A choice for a product counts on every list of the household.
+      if (!remember || !list.ownHousehold || remember.listType !== list.type) return items;
+      return items.map((other) =>
+        nameKey(other.name) === remember.nameKey ? choose(other, operation) : other,
+      );
+    }, list.items);
     return { ...list, items };
+  }
+
+  private grouped(section: Section): Group[] {
+    const list = this.list();
+    const items = this.open().filter((item) => item.section === section);
+    return list ? this.catalog.group(items, list) : [];
   }
 
   /** Shows a list; without a copy it is fetched first. */
@@ -183,6 +207,7 @@ export class ListStore implements QueueListener {
     // Otherwise reading the phone would later overwrite what the server says.
     await this.ready;
     const owner = this.owner;
+    this.refreshCatalog();
     const before = new Map([...this.copies().values()].map((copy) => [copy.id, copy.revision]));
     try {
       const lists = await firstValueFrom(this.http.get<ListSummary[]>('/api/lists'));
@@ -206,6 +231,7 @@ export class ListStore implements QueueListener {
       !copy ||
       copy.name !== list.name ||
       copy.role !== list.role ||
+      copy.ownHousehold !== list.ownHousehold ||
       copy.revision < list.revision ||
       // Lower without own changes in between: the server went back to a backup.
       (copy.revision > list.revision && copy.revision === before)
@@ -278,7 +304,14 @@ export class ListStore implements QueueListener {
   private catchUp(id: string): void {
     if (this.hasPending(id) && !this.queue.unsent()) return;
     const revision = this.copies().get(id)?.revision ?? -1;
-    if (revision < (this.newest.get(id) ?? -1)) void this.refresh(id);
+    if (revision >= (this.newest.get(id) ?? -1)) return;
+    void this.refresh(id);
+    // Somebody may have changed or removed a choice that this phone remembers too.
+    if (this.copies().get(id)?.ownHousehold) this.refreshCatalog();
+  }
+
+  private refreshCatalog(): void {
+    void this.once('catalog', () => this.catalog.refresh());
   }
 
   private hasPending(id: string): boolean {
@@ -317,28 +350,67 @@ export class ListStore implements QueueListener {
     if (list) this.keep({ ...list, name });
   }
 
-  add(name: string): void {
-    this.apply('TOEVOEGEN', crypto.randomUUID(), { name, roundId: crypto.randomUUID() });
+  /** The text may start with a quantity: "2 pakken melk". */
+  add(typed: string | Typed, section: Section = 'NU'): void {
+    const product = typeof typed === 'string' ? parse(typed) : typed;
+    const roundId = crypto.randomUUID();
+    this.apply('TOEVOEGEN', crypto.randomUUID(), { ...product, section, roundId });
+  }
+
+  /** Needs a connection. Everybody in the household sees it on all lists. */
+  async saveCategory(
+    listType: ListType,
+    { id, name, icon }: { id: string; name: string; icon: string | null },
+  ): Promise<void> {
+    await firstValueFrom(this.http.put(`/api/catalog/categories/${id}`, { listType, name, icon }));
+    await this.sync();
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/catalog/categories/${id}`));
+    await this.sync();
+  }
+
+  move(item: Item, section: Section): void {
+    this.change(item, { section });
+    const place = section === 'OOIT' ? 'bij Ooit' : 'weer op de lijst';
+    this.toasts.show(`${item.name} staat ${place}`, () =>
+      this.change(item, { section: item.section }),
+    );
   }
 
   check(item: Item): void {
-    this.apply('AFVINKEN', item.id, { roundId: item.roundId });
+    const list = this.list();
+    const categoryName = list ? this.catalog.look(item, list).category?.name : undefined;
+    this.apply('AFVINKEN', item.id, { roundId: item.roundId, categoryName });
     this.toasts.show(`${item.name} gekocht`, () => this.uncheck(item.id));
   }
 
   /** Shortly after buying this corrects a mistake; later it means the item is needed again. */
   restore(item: Item): void {
     if (Date.now() - Date.parse(item.boughtAt!) < UNDO_BUYING_MS) this.uncheck(item.id);
-    else this.add(item.name);
+    else
+      this.apply('TOEVOEGEN', crypto.randomUUID(), {
+        name: item.name,
+        roundId: crypto.randomUUID(),
+      });
   }
 
   change(item: Item, fields: ItemFields): void {
-    this.apply('WIJZIGEN', item.id, fields);
+    const list = this.list();
+    const chosen = fields.category !== undefined || fields.icon !== undefined;
+    const remember =
+      list?.ownHousehold && chosen
+        ? { listType: list.type, nameKey: nameKey(fields.name ?? item.name) }
+        : undefined;
+    this.apply('WIJZIGEN', item.id, fields, { ...(remember && { remember }) });
   }
 
   remove(item: Item): void {
     this.apply('VERWIJDEREN', item.id);
-    this.toasts.show(`${item.name} verwijderd`, () => this.apply('HERSTELLEN', item.id, {}, item));
+    this.toasts.show(`${item.name} verwijderd`, () =>
+      this.apply('HERSTELLEN', item.id, {}, { item }),
+    );
   }
 
   /** Looks the item up again, because the server may have given it another round. */
@@ -352,7 +424,7 @@ export class ListStore implements QueueListener {
     type: Operation['type'],
     itemId: string,
     fields: Partial<Operation> = {},
-    item?: Item,
+    extra: Pick<Pending, 'item' | 'remember'> = {},
   ): void {
     const operation: Operation = {
       ...fields,
@@ -362,10 +434,12 @@ export class ListStore implements QueueListener {
       at: new Date().toISOString(),
     };
     const listId = this.opened();
-    if (listId) this.queue.add(listId, operation, item);
+    if (listId) this.queue.add(listId, operation, extra);
   }
 
-  confirmed({ operation, listId }: Pending, { revision, item, deleted }: Answer): void {
+  confirmed(pending: Pending, { revision, item, deleted }: Answer): void {
+    const { operation, listId } = pending;
+    this.catalog.learn(pending);
     if (operation.type === 'TOEVOEGEN' && item.id !== operation.itemId) {
       this.knownAs.update((ids) => ({ ...ids, [operation.itemId]: item.id }));
     }

@@ -20,6 +20,25 @@ export function rememberLastList(id: string | null): void {
   }
 }
 
+const SOMEDAY = 'ooit-open';
+
+export function isSomedayOpen(): boolean {
+  try {
+    return localStorage.getItem(SOMEDAY) === 'ja';
+  } catch {
+    return false;
+  }
+}
+
+export function rememberSomedayOpen(open: boolean): void {
+  try {
+    if (open) localStorage.setItem(SOMEDAY, 'ja');
+    else localStorage.removeItem(SOMEDAY);
+  } catch {
+    // It then starts closed.
+  }
+}
+
 export const USER_KEY = 'gebruiker';
 
 /** Who used the app last, to open it without a connection. */

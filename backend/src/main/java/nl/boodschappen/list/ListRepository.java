@@ -1,7 +1,6 @@
 package nl.boodschappen.list;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import nl.boodschappen.list.ListAccess.ListRole;
 import nl.boodschappen.list.ListEvents.ListsChanged;
@@ -25,16 +24,14 @@ class ListRepository {
 		return jdbc.sql("""
 				select * from (
 				  select l.id, l.name, l.type, l.revision, %s as role,
-				    (select count(*) from list_item i where i.list_id = l.id and i.status = 'OPEN' and i.deleted_at is null) as open_count
+				    (select count(*) from list_item i where i.list_id = l.id and i.status = 'OPEN' and i.section = 'NU'
+				      and i.deleted_at is null) as open_count,
+				    exists (select 1 from household_member h where h.household_id = l.household_id and h.user_id = :user) as own_household
 				  from shopping_list l where l.deleted_at is null) visible
 				where role is not null order by lower(name), id""".formatted(ListAccess.ROLE))
 			.param("user", userId)
 			.query(Overview.class)
 			.list();
-	}
-
-	Optional<UUID> householdOf(UUID userId) {
-		return jdbc.sql("select household_id from household_member where user_id = ?").param(userId).query(UUID.class).optional();
 	}
 
 	UUID insert(UUID householdId, UUID ownerId, String name, ListType type, boolean shared) {
@@ -47,7 +44,7 @@ class ListRepository {
 	}
 
 	Details find(UUID id) {
-		return jdbc.sql("select id, name, type, revision, shared_with_household from shopping_list where id = ?")
+		return jdbc.sql("select id, household_id, name, type, revision, shared_with_household from shopping_list where id = ?")
 			.param(id)
 			.query(Details.class)
 			.single();
@@ -107,10 +104,10 @@ class ListRepository {
 
 	}
 
-	record Overview(UUID id, String name, ListType type, ListRole role, long revision, int openCount) {
+	record Overview(UUID id, String name, ListType type, ListRole role, long revision, int openCount, boolean ownHousehold) {
 	}
 
-	record Details(UUID id, String name, ListType type, long revision, boolean sharedWithHousehold) {
+	record Details(UUID id, UUID householdId, String name, ListType type, long revision, boolean sharedWithHousehold) {
 	}
 
 	record Guest(UUID id, String displayName, GuestRole role) {

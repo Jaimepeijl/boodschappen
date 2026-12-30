@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 public class ListAccess {
 
 	/** The highest role counts. Also used to select the lists someone can see. */
-	static final String ROLE = """
+	public static final String ROLE = """
 			case when l.owner_id = :user then 'EIGENAAR'
 			  when l.shared_with_household and exists (select 1 from household_member h
 			    where h.household_id = l.household_id and h.user_id = :user) then 'BEWERKEN'
@@ -37,6 +37,10 @@ public class ListAccess {
 			throw ApiException.forbidden();
 		}
 		return role;
+	}
+
+	public Optional<UUID> householdOf(UUID userId) {
+		return jdbc.sql("select household_id from household_member where user_id = ?").param(userId).query(UUID.class).optional();
 	}
 
 	public boolean mayView(UUID listId, UUID userId) {

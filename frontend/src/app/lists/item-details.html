@@ -1,0 +1,139 @@
+<app-sheet [label]="item().name" (closed)="closed.emit()">
+  @switch (view()) {
+    @case ('details') {
+      <ul class="rows">
+        <li>
+          <button type="button" class="choice" data-start (click)="open('category')">
+            <small>Categorie</small>&ngsp;
+            <span class="grow">{{ look().category?.name ?? 'Geen' }}</span>
+            <span class="next" aria-hidden="true"></span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="choice" (click)="open('icon')">
+            <small>Icoon</small>&ngsp;
+            @if (look().icon; as icon) {
+              <app-product-icon [name]="icon" />
+            }
+            <span class="grow">{{ iconName() }}</span>
+            <span class="next" aria-hidden="true"></span>
+          </button>
+        </li>
+      </ul>
+      <p class="muted">
+        {{
+          list().ownHousehold
+            ? 'WaterPeijl onthoudt dit voor al jullie lijsten.'
+            : 'Dit geldt alleen op deze lijst.'
+        }}
+      </p>
+      @if (item().status === 'OPEN') {
+        <div class="sections" role="group" aria-label="Wanneer">
+          <button
+            type="button"
+            [attr.aria-pressed]="item().section === 'NU'"
+            (click)="chooseSection('NU')"
+          >
+            Nu nodig
+          </button>
+          <button
+            type="button"
+            [attr.aria-pressed]="item().section === 'OOIT'"
+            (click)="chooseSection('OOIT')"
+          >
+            Ooit
+          </button>
+        </div>
+      }
+      <label>
+        Naam
+        <input
+          #name
+          name="itemName"
+          maxlength="100"
+          [value]="item().name"
+          (change)="
+            name.value.trim()
+              ? store.change(item(), { name: name.value.trim() })
+              : (name.value = item().name)
+          "
+        />
+      </label>
+      <label>
+        Hoeveelheid
+        <input
+          #quantity
+          name="quantity"
+          maxlength="50"
+          placeholder="Bijvoorbeeld 2 pakken"
+          [value]="item().quantity ?? ''"
+          (change)="store.change(item(), { quantity: quantity.value.trim() })"
+        />
+      </label>
+      <label>
+        Notitie
+        <input
+          #note
+          name="note"
+          maxlength="500"
+          [value]="item().note ?? ''"
+          (change)="store.change(item(), { note: note.value.trim() })"
+        />
+      </label>
+      <button type="button" class="danger" (click)="store.remove(item())">Verwijderen</button>
+    }
+    @case ('category') {
+      <button type="button" data-start (click)="open('details')">Terug</button>
+      <h3>Categorie</h3>
+      <ul class="rows">
+        @for (category of categories(); track category.id) {
+          <li>
+            <button
+              type="button"
+              class="choice"
+              [attr.aria-pressed]="category.id === look().category?.id"
+              (click)="chooseCategory(category.id)"
+            >
+              @if (category.icon) {
+                <app-product-icon [name]="category.icon" />
+              }
+              <span class="grow">{{ category.name }}</span>
+            </button>
+          </li>
+        } @empty {
+          <li class="muted">Er zijn nog geen categorieën.</li>
+        }
+      </ul>
+      <div class="actions">
+        @if (look().ownCategory) {
+          <button type="button" (click)="chooseCategory('')">
+            {{ list().type === 'ALGEMEEN' ? 'Geen categorie' : 'Automatisch kiezen' }}
+          </button>
+        }
+        @if (list().type === 'ALGEMEEN' && list().ownHousehold) {
+          <button type="button" (click)="open('new-category')">Nieuwe categorie</button>
+        }
+      </div>
+    }
+    @case ('icon') {
+      <button type="button" data-start (click)="open('details')">Terug</button>
+      @if (look().ownIcon) {
+        <button type="button" class="automatic" (click)="chooseIcon('')">Automatisch kiezen</button>
+      }
+      <app-icon-picker [chosen]="look().icon" (choose)="chooseIcon($event)" />
+    }
+    @case ('new-category') {
+      <button type="button" data-start (click)="open('category')">Terug</button>
+      <form (submit)="addCategory($event, categoryName)">
+        <label>
+          Naam van de categorie
+          <input #categoryName name="categoryName" maxlength="40" autocomplete="off" />
+        </label>
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        <button class="primary" [disabled]="saving()">Categorie maken</button>
+      </form>
+    }
+  }
+</app-sheet>

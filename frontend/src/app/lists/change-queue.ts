@@ -56,9 +56,9 @@ export class ChangeQueue {
     this._pending.set(queue);
   }
 
-  add(listId: string, operation: Operation, item?: Item): void {
+  add(listId: string, operation: Operation, extra: Pick<Pending, 'item' | 'remember'> = {}): void {
     const order = (this._pending().at(-1)?.order ?? 0) + 1;
-    const pending: Pending = { order, listId, operation, ...(item && { item }) };
+    const pending: Pending = { order, listId, operation, ...extra };
     this._pending.update((queue) => [...queue, pending]);
     this.save([pending]);
     // While waiting for the connection, the retry sends this change too.

@@ -251,7 +251,15 @@ class OperationTest extends ApiTest {
 		assertThat(send(jaime, list, addition("Melk", "note", "x".repeat(501))).text("code")).isEqualTo("NOTE_INVALID");
 		assertThat(jaime.post("/api/lists/" + list + "/operations", Map.of("type", "TOEVOEGEN")).status()).isEqualTo(400);
 		assertThat(jaime.post("/api/lists/" + list + "/operations", Map.of("type", "ONZIN")).status()).isEqualTo(400);
+		assertThat(send(jaime, list, addition("Melk", "section", "ONZIN")).status()).isEqualTo(400);
 		assertThat(revision()).isZero();
+		var milk = addition("Melk");
+		send(jaime, list, milk);
+		for (String wrong : new String[] { "Zuivel & eieren", "x".repeat(41), "<b>" }) {
+			assertThat(send(jaime, list, operation("WIJZIGEN", (String) milk.get("itemId"), "category", wrong)).text("code")).isEqualTo("CATEGORY_INVALID");
+			assertThat(send(jaime, list, operation("WIJZIGEN", (String) milk.get("itemId"), "icon", wrong)).text("code")).isEqualTo("CATEGORY_INVALID");
+		}
+		assertThat(revision()).isEqualTo(1);
 	}
 
 	@Test
@@ -263,6 +271,52 @@ class OperationTest extends ApiTest {
 		}
 		assertThat(items().size()).isEqualTo(20);
 		assertThat(items().get(0).path("name").asString()).isEqualTo("Product 21");
+	}
+
+	@Test
+	void newItemIsNeededNowUnlessItGoesToSomeday() {
+		var milk = addition("Melk");
+		assertThat(send(jaime, list, milk).body().path("item").path("section").asString()).isEqualTo("NU");
+		var wine = addition("Wijn", "section", "OOIT");
+		assertThat(send(jaime, list, wine).body().path("item").path("section").asString()).isEqualTo("OOIT");
+		assertThat(jaime.get("/api/lists").body().get(0).path("openCount").asInt()).isEqualTo(1);
+		assertThat(send(anna, list, addition("wijn", "section", "OOIT")).body().path("item").path("section").asString()).isEqualTo("OOIT");
+		assertThat(send(anna, list, addition("wijn")).body().path("item").path("section").asString()).isEqualTo("NU");
+		assertThat(send(anna, list, addition("wijn", "section", "OOIT")).body().path("item").path("section").asString()).isEqualTo("NU");
+	}
+
+	@Test
+	void sectionSurvivesUndo() {
+		var wine = addition("Wijn", "section", "OOIT");
+		String item = (String) wine.get("itemId");
+		send(jaime, list, wine);
+		check(jaime, wine);
+		send(jaime, list, operation("TERUGZETTEN", item, "roundId", wine.get("roundId")));
+		send(jaime, list, operation("VERWIJDEREN", item));
+		send(jaime, list, operation("HERSTELLEN", item));
+		assertThat(items().get(0).path("section").asString()).isEqualTo("OOIT");
+		send(jaime, list, operation("WIJZIGEN", item, "section", "NU"));
+		assertThat(items().get(0).path("section").asString()).isEqualTo("NU");
+	}
+
+	@Test
+	void buyingAgainMovesTheItemToWhereItIsAdded() {
+		var wine = addition("Wijn", "section", "OOIT");
+		send(jaime, list, wine);
+		check(jaime, wine);
+		assertThat(send(jaime, list, addition("Wijn")).body().path("item").path("section").asString()).isEqualTo("NU");
+	}
+
+	@Test
+	void purchaseRemembersTheCategoryAsShown() {
+		var milk = addition("Melk");
+		send(jaime, list, milk);
+		send(jaime, list, operation("AFVINKEN", (String) milk.get("itemId"), "roundId", milk.get("roundId"), "categoryName", "Koeling"));
+		var bread = addition("Brood");
+		send(jaime, list, bread);
+		check(jaime, bread);
+		assertThat(jdbc.sql("select category_name from purchase order by product_name desc").query(String.class).list())
+			.containsExactly("Koeling", null);
 	}
 
 	private Api.Response check(Api api, Map<String, Object> added) {

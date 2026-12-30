@@ -28,6 +28,8 @@ const MESSAGES: Record<string, string> = {
   ITEM_NAME_INVALID: 'Vul een naam in van hoogstens 100 tekens.',
   ITEM_EXISTS: 'Dit product staat al op de lijst.',
   ITEM_DELETED: 'Iemand anders heeft dit product verwijderd.',
+  CATEGORY_EXISTS: 'Deze categorie bestaat al.',
+  CATEGORY_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
   QUANTITY_INVALID: 'De hoeveelheid mag hoogstens 50 tekens zijn.',
   NOTE_INVALID: 'De notitie mag hoogstens 500 tekens zijn.',
 };

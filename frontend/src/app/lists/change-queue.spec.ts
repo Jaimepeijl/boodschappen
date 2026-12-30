@@ -30,6 +30,9 @@ const milk = (fields: Partial<Item> = {}): Item => ({
   roundId: 'r1',
   addedAt: '2027-01-01T10:00:00Z',
   boughtAt: null,
+  section: 'NU',
+  category: null,
+  icon: null,
   ...fields,
 });
 

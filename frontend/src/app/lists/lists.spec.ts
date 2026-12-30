@@ -20,6 +20,9 @@ function item(id: string, name: string, change: Partial<Item> = {}): Item {
     roundId: `r-${id}`,
     addedAt: '2027-01-01T10:00:00Z',
     boughtAt: null,
+    section: 'NU',
+    category: null,
+    icon: null,
     ...change,
   };
 }
@@ -31,6 +34,8 @@ function list(items: Item[], change: Partial<ShoppingList> = {}): ShoppingList {
     type: 'BOODSCHAPPEN',
     role: 'EIGENAAR',
     revision: 1,
+    ownHousehold: true,
+    categories: [],
     items,
     ...change,
   };
@@ -103,6 +108,208 @@ describe('Lijstenoverzicht', () => {
   });
 });
 
+const headings = (app: TestApp) =>
+  [...app.page.querySelectorAll('[data-testid="open"] h2')].map((e) => e.textContent?.trim());
+const icons = (app: TestApp) =>
+  [...app.page.querySelectorAll('[data-testid="open"] li use')].map((e) => e.getAttribute('href'));
+const suggestions = (app: TestApp) =>
+  [...app.page.querySelectorAll('.suggestions button')].map((e) => e.textContent?.trim());
+
+async function type(app: TestApp, name: string, text: string): Promise<void> {
+  const field = app.input(name);
+  field.focus();
+  field.value = text;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  await app.settle();
+}
+
+async function openSomeday(app: TestApp): Promise<void> {
+  const details = app.page.querySelector<HTMLDetailsElement>('.someday')!;
+  details.open = true;
+  details.dispatchEvent(new Event('toggle'));
+  await app.settle();
+}
+
+describe('Lijst met categorieën', () => {
+  it('toont producten per categorie met hun icoon, ook aan een kijker', async () => {
+    const app = await openList(
+      list([item('a', 'Melk'), item('b', 'Appels'), item('c', 'Schroeven')], { role: 'BEKIJKEN' }),
+      GUEST,
+    );
+    expect(headings(app)).toEqual(['Groente & fruit', 'Zuivel & eieren', 'Overig']);
+    expect(open(app)).toEqual(['Appels', 'Melk', 'Schroeven']);
+    expect(icons(app)).toEqual([
+      '/producten.svg#red-apple',
+      '/producten.svg#glass-of-milk',
+      '/producten.svg#shopping-cart',
+    ]);
+  });
+
+  it('toont op een andere lijst geen kopje en alleen gekozen iconen', async () => {
+    const items = [item('a', 'Tent'), item('b', 'Kaars', { icon: 'candle' })];
+    const app = await openList(list(items, { type: 'ALGEMEEN' }));
+    expect(headings(app)).toEqual([]);
+    expect(icons(app)).toEqual(['/producten.svg#candle']);
+  });
+
+  it('voegt een suggestie toe met één tik en houdt het veld klaar', async () => {
+    const app = await openList(list([]));
+    await type(app, 'name', '2 pakken me');
+    expect(suggestions(app)[0]).toBe('Melk');
+    expect(suggestions(app).length).toBe(5);
+    expect(app.text).toContain('5 suggesties');
+    await app.click('Melk');
+    expect(open(app)).toEqual(['Melk']);
+    expect(app.text).toContain('2 pakken');
+    expect(app.input('name').value).toBe('');
+    expect(app.page.ownerDocument.activeElement).toBe(app.input('name'));
+    expect(suggestions(app)).toEqual([]);
+  });
+
+  it('sluit suggesties met Escape en na het toevoegen', async () => {
+    const app = await openList(list([]));
+    await type(app, 'name', 'me');
+    app.input('name').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await app.settle();
+    expect(suggestions(app)).toEqual([]);
+    await type(app, 'name', 'mel');
+    expect(suggestions(app).length).toBe(5);
+    app.input('name').form!.requestSubmit();
+    await app.settle();
+    expect(open(app)).toEqual(['mel']);
+    expect(suggestions(app)).toEqual([]);
+  });
+
+  it('biedt op een lege lijst iets om mee te beginnen', async () => {
+    const app = await openList(list([]));
+    expect(app.text).toContain('Je lijst is leeg. Wat heb je nodig?');
+    await app.click('Melk toevoegen');
+    expect(open(app)).toEqual(['Melk']);
+    expect(app.findButton('Brood toevoegen')).toBeUndefined();
+  });
+
+  it('verandert de categorie in drie tikken en onthoudt dat', async () => {
+    const app = await openList(list([item('a', 'Melk')]));
+    await app.click('Details van Melk');
+    expect(app.text).toContain('WaterPeijl onthoudt dit voor al jullie lijsten.');
+    await app.click('Categorie Zuivel & eieren');
+    expect(app.findButton('Automatisch kiezen')).toBeUndefined();
+    await app.click('Baby');
+    expect(headings(app)).toEqual(['Baby']);
+    expect(await app.answer('POST', OPERATIONS, null, 0)).toMatchObject({
+      type: 'WIJZIGEN',
+      category: 'baby',
+    });
+    // Back at the details.
+    await app.click('Categorie Baby');
+    await app.click('Automatisch kiezen');
+    expect(headings(app)).toEqual(['Zuivel & eieren']);
+  });
+
+  it('kiest een ander icoon', async () => {
+    const app = await openList(list([item('a', 'Melk')], { ownHousehold: false }), GUEST);
+    await app.click('Details van Melk');
+    expect(app.text).toContain('Dit geldt alleen op deze lijst.');
+    await app.click('Icoon Melk');
+    await type(app, 'iconSearch', 'koff');
+    expect(app.findButton('Melk')).toBeUndefined();
+    await app.click('Koffie');
+    expect(icons(app)).toEqual(['/producten.svg#hot-beverage']);
+    await app.click('Icoon Koffie');
+    await app.click('Automatisch kiezen');
+    expect(icons(app)).toEqual(['/producten.svg#glass-of-milk']);
+  });
+
+  it('maakt een categorie voor een andere lijst, en legt uit dat dat verbinding vraagt', async () => {
+    const general = list([item('a', 'Trui')], { type: 'ALGEMEEN' });
+    const app = await openList(general);
+    await app.click('Details van Trui');
+    await app.click('Categorie Geen');
+    await app.click('Nieuwe categorie');
+    await app.submit({ categoryName: 'Kleding' });
+    const [offline] = app.http.match(({ method }) => method === 'PUT');
+    offline.error(new ProgressEvent('error'));
+    await app.settle();
+    expect(app.text).toContain('Geen verbinding. Probeer het zo nog eens.');
+    await app.submit({ categoryName: 'Kleding' });
+    const [request] = app.http.match(({ method }) => method === 'PUT');
+    expect(request.request.body).toEqual({ listType: 'ALGEMEEN', name: 'Kleding', icon: null });
+    const id = request.request.url.split('/').at(-1)!;
+    request.flush(null);
+    await app.settle();
+    const made = { ...general, revision: 2, categories: [{ id, name: 'Kleding', icon: null }] };
+    await app.answer('GET', '/api/lists', [summary(made)]);
+    await app.answer('GET', '/api/lists/7', made);
+    expect(headings(app)).toEqual(['Kleding']);
+    expect(app.button('Categorie Kleding')).toBeDefined();
+    expect(await app.answer('POST', OPERATIONS, null, 0)).toMatchObject({ category: id });
+  });
+
+  it('laat een gast geen categorie maken', async () => {
+    const guests = list([item('a', 'Trui')], { type: 'ALGEMEEN', ownHousehold: false });
+    const app = await openList(guests, GUEST);
+    await app.click('Details van Trui');
+    await app.click('Categorie Geen');
+    expect(app.findButton('Nieuwe categorie')).toBeUndefined();
+  });
+});
+
+describe('Ooit', () => {
+  const wine = item('w', 'Wijn', { section: 'OOIT' });
+
+  it('staat dichtgeklapt onder de lijst, met een eigen invoer', async () => {
+    const app = await openList(list([item('a', 'Melk'), wine]));
+    expect(open(app)).toEqual(['Melk']);
+    const someday = app.page.querySelector<HTMLDetailsElement>('.someday')!;
+    expect(someday.open).toBe(false);
+    expect(someday.querySelector('summary')!.textContent).toMatch(/Ooit \/ in de aanbieding\s*1/);
+    await openSomeday(app);
+    await type(app, 'someday', 'Kaarsen');
+    app.input('someday').form!.requestSubmit();
+    await app.settle();
+    expect(await app.answer('POST', OPERATIONS, null, 0)).toMatchObject({
+      name: 'Kaarsen',
+      section: 'OOIT',
+    });
+    expect(someday.textContent).toContain('Kaarsen');
+    await app.click('Wijn afvinken');
+    expect(someday.textContent).not.toContain('Wijn');
+    expect(app.text).toContain('Wijn gekocht');
+  });
+
+  it('verplaatst een product vanuit de details, met ongedaan maken', async () => {
+    const app = await openList(list([item('a', 'Melk')]));
+    await app.click('Details van Melk');
+    expect(app.button('Nu nodig').getAttribute('aria-pressed')).toBe('true');
+    await app.click('Ooit');
+    expect(app.button('Ooit').getAttribute('aria-pressed')).toBe('true');
+    expect(open(app)).toEqual([]);
+    expect(app.text).toContain('Melk staat bij Ooit');
+    await app.click('Ongedaan maken');
+    expect(open(app)).toEqual(['Melk']);
+  });
+
+  it('blijft open na opnieuw openen, tot het uitloggen', async () => {
+    let app = await openList(list([wine]));
+    await openSomeday(app);
+    app = await reopenOffline();
+    expect(app.page.querySelector<HTMLDetailsElement>('.someday')!.open).toBe(true);
+    void TestBed.inject(SessionService).logout();
+    await app.answer('POST', '/api/logout');
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('is er voor een kijker alleen als er iets in staat', async () => {
+    let app = await openList(list([], { role: 'BEKIJKEN' }), GUEST);
+    expect(app.page.querySelector('.someday')).toBeNull();
+    TestBed.resetTestingModule();
+    app = await openList(list([wine], { role: 'BEKIJKEN' }), GUEST);
+    expect(app.page.querySelector('.someday')).not.toBeNull();
+    expect(app.input('someday')).toBeNull();
+    expect(app.findButton('Wijn afvinken')).toBeUndefined();
+  });
+});
+
 describe('Lijst', () => {
   it('voegt toe met Enter en houdt het veld klaar voor de volgende', async () => {
     const app = await openList(list([]));
@@ -131,7 +338,7 @@ describe('Lijst', () => {
     });
     expect(sent).toMatchObject({ type: 'AFVINKEN', itemId: 'a', roundId: 'r-a' });
     await app.click('Ongedaan maken');
-    expect(open(app)).toEqual(['Melk', 'Brood']);
+    expect(open(app)).toEqual(['Brood', 'Melk']);
     expect(
       await app.answer('POST', OPERATIONS, { revision: 3, item: item('a', 'Melk') }),
     ).toMatchObject({
@@ -391,7 +598,7 @@ describe('Zonder verbinding', () => {
   it('opent en wijzigt een bewaarde lijst, en telt goed in het overzicht', async () => {
     await openList(list([melk, brood]));
     let app = await reopenOffline();
-    expect(open(app)).toEqual(['Melk', 'Brood']);
+    expect(open(app)).toEqual(['Brood', 'Melk']);
     await app.click('Melk afvinken');
     expect(open(app)).toEqual(['Brood']);
     app = await reopenOffline('/lijsten');
@@ -440,7 +647,7 @@ describe('Zonder verbinding', () => {
     const marked = [...app.page.querySelectorAll('[data-testid="open"] li')].map((row) =>
       row.textContent?.includes('nog niet verstuurd'),
     );
-    expect(marked).toEqual([true, false]);
+    expect(marked).toEqual([false, true]);
   });
 
   it('laat een intussen verwijderd product niet terugkomen', async () => {
@@ -651,7 +858,7 @@ describe('Conflicten', () => {
     app.http.expectNone(OPERATIONS);
     expect(toast(app)).toBe('Je mag deze lijst alleen bekijken.');
     await app.answer('GET', '/api/lists/7', list(items, { role: 'BEKIJKEN' }));
-    expect(open(app)).toEqual(names);
+    expect(open(app)).toEqual(['Brood', 'Melk', 'Kaas']);
     expect(app.text).toContain('Alleen bekijken');
   });
 });

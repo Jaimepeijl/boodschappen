@@ -1,23 +1,29 @@
 import { Injectable, signal } from '@angular/core';
 import Dexie, { Table } from 'dexie';
 import { firstValueFrom, from, timeout } from 'rxjs';
+import type { Catalog } from '../catalog/catalog.store';
 import { Pending, ShoppingList } from '../lists/list.models';
 
 const PREFIX = 'waterpeijl-';
+const CATALOG = 'huishouden';
 const TIMEOUT_MS = 3_000;
 
 export interface Stored {
   lists: ShoppingList[];
   queue: Pending[];
+  catalog?: Catalog;
 }
 
 class UserDb extends Dexie {
   readonly lists!: Table<ShoppingList, string>;
   readonly queue!: Table<Pending, string>;
+  /** One row. */
+  readonly catalog!: Table<Catalog, string>;
 
   constructor(name: string) {
     super(name);
     this.version(1).stores({ lists: 'id', queue: 'operation.id, order, listId' });
+    this.version(2).stores({ catalog: '' });
   }
 }
 
@@ -40,6 +46,7 @@ export class LocalDb {
     const stored = await this.attempt(async () => ({
       lists: await db.lists.toArray(),
       queue: await db.queue.orderBy('order').toArray(),
+      catalog: await db.catalog.get(CATALOG),
     }));
     if (stored) void this.deleteOthers(db.name).catch(() => undefined);
     return stored ?? { lists: [], queue: [] };
@@ -57,6 +64,10 @@ export class LocalDb {
         await db.queue.where('listId').equals(id).delete();
       }),
     );
+  }
+
+  async saveCatalog(catalog: Catalog): Promise<void> {
+    await this.attempt((db) => db.catalog.put(catalog, CATALOG));
   }
 
   async savePending(pending: Pending): Promise<void> {

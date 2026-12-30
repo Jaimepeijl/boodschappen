@@ -1,12 +1,17 @@
 export type ListType = 'BOODSCHAPPEN' | 'ALGEMEEN';
 export type ListRole = 'BEKIJKEN' | 'BEWERKEN' | 'EIGENAAR';
 
+/** Needed now, or whenever it is on offer. */
+export type Section = 'NU' | 'OOIT';
+
 export interface ListSummary {
   id: string;
   name: string;
   type: ListType;
   role: ListRole;
   revision: number;
+  ownHousehold: boolean;
+  /** Without what waits in "Ooit". */
   openCount: number;
 }
 
@@ -16,6 +21,10 @@ export interface ShoppingList {
   type: ListType;
   role: ListRole;
   revision: number;
+  /** Whether choices on this list are remembered for the household of this user. */
+  ownHousehold: boolean;
+  /** Own categories, and changes to the built-in ones. */
+  categories: { id: string; name: string; icon: string | null }[];
   items: Item[];
 }
 
@@ -29,9 +38,16 @@ export interface Item {
   roundId: string;
   addedAt: string;
   boughtAt: string | null;
+  section: Section;
+  /** Null means that nobody has chosen one for this product. */
+  category: string | null;
+  icon: string | null;
 }
 
-export type ItemFields = Partial<Record<'name' | 'quantity' | 'note', string>>;
+/** An empty text clears a field. */
+export type ItemFields = Partial<
+  Record<'name' | 'quantity' | 'note' | 'category' | 'icon', string> & { section: Section }
+>;
 
 export interface Operation extends ItemFields {
   id: string;
@@ -39,6 +55,8 @@ export interface Operation extends ItemFields {
   itemId: string;
   roundId?: string;
   at: string;
+  /** Only for AFVINKEN: the category as shown at that moment. */
+  categoryName?: string;
 }
 
 /** A change the server has not confirmed yet. */
@@ -49,9 +67,30 @@ export interface Pending {
   operation: Operation;
   /** Only for undoing a deletion: what to show until the server answers. */
   item?: Item;
+  /** The household remembers this choice for the product on all lists of this kind. */
+  remember?: { listType: ListType; nameKey: string };
 }
 
 export const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Applies the choice of a category or icon. */
+export const choose = (item: Item, { category, icon }: Operation): Item => ({
+  ...item,
+  category: category === undefined ? item.category : category || null,
+  icon: icon === undefined ? item.icon : icon || null,
+});
+
+/** Lists that an earlier version of the app kept on this phone miss the newer fields. */
+export const complete = (list: ShoppingList): ShoppingList => ({
+  ...list,
+  categories: list.categories ?? [],
+  items: list.items.map((item) => ({
+    ...item,
+    section: item.section ?? 'NU',
+    category: item.category ?? null,
+    icon: item.icon ?? null,
+  })),
+});
 
 /** Shows a change before the server has confirmed it. The server's answer replaces this result. */
 export function applyOperation(items: Item[], operation: Operation, deleted?: Item): Item[] {
@@ -68,21 +107,32 @@ export function applyOperation(items: Item[], operation: Operation, deleted?: It
         roundId: operation.roundId!,
         addedAt: operation.at,
         boughtAt: null,
+        section: operation.section ?? 'NU',
+        category: null,
+        icon: null,
       };
       const existing = items.find((item) => nameKey(item.name) === nameKey(added.name));
       if (!existing) return [...items, added];
       // The server may have applied this change already, and even later ones.
-      if (existing.status === 'OPEN' || existing.roundId === added.roundId) return items;
-      return items.map((item) =>
-        item === existing
-          ? { ...added, id: existing.id, name: existing.name, note: existing.note }
-          : item,
-      );
+      if (existing.roundId === added.roundId) return items;
+      const { id, name, note, category, icon } = existing;
+      const again =
+        existing.status === 'GEKOCHT'
+          ? { ...added, id, name, note, category, icon }
+          : { ...existing, section: added.section === 'NU' ? added.section : existing.section };
+      return items.map((item) => (item === existing ? again : item));
     }
     case 'WIJZIGEN':
       return update((item) => ({
-        ...item,
+        ...choose(
+          // Another product; its own category is looked up again.
+          nameKey(operation.name ?? item.name) === nameKey(item.name)
+            ? item
+            : { ...item, category: null, icon: null },
+          operation,
+        ),
         name: operation.name ?? item.name,
+        section: operation.section ?? item.section,
         quantity: operation.quantity === undefined ? item.quantity : operation.quantity || null,
         note: operation.note === undefined ? item.note : operation.note || null,
       }));
