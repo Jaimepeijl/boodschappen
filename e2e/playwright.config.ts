@@ -9,6 +9,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL ?? 'http://localhost:8090',
     trace: 'retain-on-failure',
+    // Panels appear at once: on a slow computer half visible text has too little contrast.
+    contextOptions: { reducedMotion: 'reduce' },
   },
   projects: [
     { name: 'eerste-account', testMatch: 'first-account.setup.ts', use: devices['Pixel 7'] },

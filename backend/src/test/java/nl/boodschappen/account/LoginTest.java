@@ -2,6 +2,7 @@ package nl.boodschappen.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -59,6 +60,16 @@ class LoginTest extends ApiTest {
 	void changesNeedTheCsrfToken() {
 		Api api = manager("jaime").without("XSRF-TOKEN");
 		assertThat(api.post("/api/logout", null).status()).isEqualTo(403);
+	}
+
+	/** Browsers fetch these without cookies; a new token would replace the one the app is just using. */
+	@Test
+	void onlyTheApiGivesTheCsrfToken() {
+		for (String path : List.of("/", "/sw.js", "/ngsw-worker.js", "/manifest.webmanifest")) {
+			assertThat(browser().without("XSRF-TOKEN").get(path).raw().headers().allValues("Set-Cookie")).as(path).isEmpty();
+		}
+		assertThat(browser().without("XSRF-TOKEN").get("/api/session").raw().headers().allValues("Set-Cookie"))
+			.anyMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));
 	}
 
 	@Test

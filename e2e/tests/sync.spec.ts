@@ -63,8 +63,27 @@ async function onServer(page: Page, id: string) {
   };
 }
 
+/** Changes the phone still has to send; the status bar only counts them without a connection. */
+const waiting = (page: Page) =>
+  page.evaluate(async () => {
+    const done = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    let count = 0;
+    for (const { name } of await indexedDB.databases()) {
+      if (!name?.startsWith('waterpeijl-')) continue;
+      const db = await done(indexedDB.open(name));
+      count += await done(db.transaction('queue').objectStore('queue').count());
+      db.close();
+    }
+    return count;
+  });
+
 async function expectSame(phones: Page[], id: string): Promise<void> {
   for (const phone of phones) await expect(phone.getByTestId('status')).toHaveText('', { timeout: 40_000 });
+  for (const phone of phones) await expect.poll(() => waiting(phone), { timeout: 20_000 }).toBe(0);
   await expect(async () => {
     const server = await onServer(phones[0], id);
     const first = await layout(phones[0]);
@@ -154,7 +173,10 @@ test('waarschuwt bij uitloggen en wist daarna alles', async ({ page, browser, co
   await anna.goto('/huishouden');
   await anna.getByRole('button', { name: 'Uitloggen' }).tap();
   await expect(anna.getByRole('heading', { name: 'Inloggen' })).toBeVisible();
-  expect(await anna.evaluate(async () => [localStorage.length, (await indexedDB.databases()).length])).toEqual([0, 0]);
+  // Another request may show the login screen just before everything is cleared.
+  await expect
+    .poll(() => anna.evaluate(async () => [localStorage.length, (await indexedDB.databases()).length]))
+    .toEqual([0, 0]);
 });
 
 test('ingetrokken toegang wordt zonder verbinding pas later duidelijk', async ({ page, browser }) => {
@@ -177,7 +199,8 @@ test('ingetrokken toegang wordt zonder verbinding pas later duidelijk', async ({
   await guest.context().setOffline(false);
   await expect(guest.getByText('Je hebt geen toegang meer tot deze lijst.')).toBeVisible({ timeout: 20_000 });
   await expect(guest.getByRole('link', { name: list })).toBeHidden();
-  await expect(guest.getByTestId('status')).toHaveText('');
+  // The app checks its connection every 15 seconds.
+  await expect(guest.getByTestId('status')).toHaveText('', { timeout: 20_000 });
 });
 
 test('willekeurige wijzigingen op drie telefoons eindigen gelijk', async ({ page, browser }) => {

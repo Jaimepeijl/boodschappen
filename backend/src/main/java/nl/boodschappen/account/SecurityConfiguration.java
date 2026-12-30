@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -40,21 +41,40 @@ class SecurityConfiguration {
 	}
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http, Sessions sessions, UserRepository users) throws Exception {
+	@Order(1)
+	SecurityFilterChain apiSecurity(HttpSecurity http, Sessions sessions, UserRepository users) throws Exception {
 		return http
+			.securityMatcher("/api/**")
 			.authorizeHttpRequests(requests -> requests
 				// The end of a live connection; its start was checked.
 				.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/status", "/api/session", "/api/links/*").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/login", "/api/links/*/accept").permitAll()
-				.requestMatchers("/api/**").authenticated()
-				.anyRequest().permitAll())
+				.anyRequest().authenticated())
 			.csrf(csrf -> csrf.spa())
 			// Without these two, every visiting bot would leave a session in the database.
 			.requestCache(AbstractHttpConfigurer::disable)
 			.securityContext(context -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
 			.addFilterBefore(new CurrentUserFilter(sessions, users), AnonymousAuthenticationFilter.class)
 			.exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+			.formLogin(AbstractHttpConfigurer::disable)
+			.httpBasic(AbstractHttpConfigurer::disable)
+			.logout(AbstractHttpConfigurer::disable)
+			.build();
+	}
+
+	/**
+	 * The app's own files, which everyone may read. They give no CSRF cookie: browsers fetch the service
+	 * worker and the manifest without cookies, and a new token would replace the one the app is just using.
+	 */
+	@Bean
+	@Order(2)
+	SecurityFilterChain filesSecurity(HttpSecurity http) throws Exception {
+		return http
+			.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+			.csrf(AbstractHttpConfigurer::disable)
+			.requestCache(AbstractHttpConfigurer::disable)
+			.securityContext(context -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
 			.formLogin(AbstractHttpConfigurer::disable)
 			.httpBasic(AbstractHttpConfigurer::disable)
 			.logout(AbstractHttpConfigurer::disable)
@@ -71,11 +91,6 @@ class SecurityConfiguration {
 		CurrentUserFilter(Sessions sessions, UserRepository users) {
 			this.sessions = sessions;
 			this.users = users;
-		}
-
-		@Override
-		protected boolean shouldNotFilter(HttpServletRequest request) {
-			return !request.getRequestURI().startsWith("/api/");
 		}
 
 		@Override

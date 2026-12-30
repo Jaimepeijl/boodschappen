@@ -6,11 +6,15 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { App } from './app';
 import { LocalDb } from './common/local-db';
 import { ChangeQueue } from './lists/change-queue';
+import { clearDatabases } from './testing';
 
 describe('App', () => {
   let http: HttpTestingController;
 
   beforeEach(async () => {
+    // Other test files may have left a user with unsent changes.
+    localStorage.clear();
+    await clearDatabases();
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
