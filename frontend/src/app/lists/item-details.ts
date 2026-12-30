@@ -81,6 +81,12 @@ export class ItemDetails {
     if (section !== this.item().section) this.store.move(this.item(), section);
   }
 
+  /** Closing first, so that undoing does not open the panel again. */
+  protected remove(): void {
+    this.closed.emit();
+    this.store.remove(this.item());
+  }
+
   protected async addCategory(event: Event, field: HTMLInputElement): Promise<void> {
     event.preventDefault();
     const name = field.value.trim();

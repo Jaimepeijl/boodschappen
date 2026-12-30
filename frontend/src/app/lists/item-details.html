@@ -83,7 +83,7 @@
           (change)="store.change(item(), { note: note.value.trim() })"
         />
       </label>
-      <button type="button" class="danger" (click)="store.remove(item())">Verwijderen</button>
+      <button type="button" class="danger" (click)="remove()">Verwijderen</button>
     }
     @case ('category') {
       <button type="button" data-start (click)="open('details')">Terug</button>

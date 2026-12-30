@@ -12,7 +12,8 @@
           name="categoryName"
           maxlength="40"
           autocomplete="off"
-          [value]="category().name"
+          [value]="name()"
+          (input)="typed.set(field.value)"
         />
       </label>
       @if (store(); as store) {
@@ -43,6 +44,6 @@
     } @else if (changed()) {
       <p><button type="button" (click)="confirming.set(true)">Verwijderen</button></p>
     }
-    <app-icon-picker [chosen]="icon()" (choose)="icon.set($event)" />
+    <app-icon-picker [chosen]="icon()" (choose)="picked.set($event)" />
   }
 </app-sheet>

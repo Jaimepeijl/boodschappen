@@ -13,7 +13,7 @@
           name="householdName"
           maxlength="40"
           [value]="household.name"
-          (change)="rename(name.value)"
+          (change)="rename(name, household.name)"
         />
       </label>
     } @else {
@@ -85,7 +85,7 @@
         @if (passwordError()) {
           <p class="error" role="alert">{{ passwordError() }}</p>
         }
-        <button>Wachtwoord opslaan</button>
+        <button [disabled]="savingPassword()">Wachtwoord opslaan</button>
       </form>
     </details>
     @if (loggingOut()) {

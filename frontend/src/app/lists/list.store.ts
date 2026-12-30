@@ -350,11 +350,16 @@ export class ListStore implements QueueListener {
     if (list) this.keep({ ...list, name });
   }
 
-  /** The text may start with a quantity: "2 pakken melk". */
-  add(typed: string | Typed, section: Section = 'NU'): void {
+  /**
+   * The text may start with a quantity: "2 pakken melk". Returns the product that was there already,
+   * when it stays where it is.
+   */
+  add(typed: string | Typed, section: Section = 'NU'): Item | undefined {
     const product = typeof typed === 'string' ? parse(typed) : typed;
+    const known = this.open().find((item) => nameKey(item.name) === nameKey(product.name));
     const roundId = crypto.randomUUID();
     this.apply('TOEVOEGEN', crypto.randomUUID(), { ...product, section, roundId });
+    return known && (section === 'OOIT' || known.section === 'NU') ? known : undefined;
   }
 
   /** Needs a connection. Everybody in the household sees it on all lists. */

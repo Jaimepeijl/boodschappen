@@ -99,6 +99,16 @@ export const complete = (list: ShoppingList): ShoppingList => ({
   })),
 });
 
+const MAX_QUANTITY = 50;
+
+/** The same rule as on the server: whoever wants another quantity still sees both. */
+function combine(current: string | null, added: string | null): string | null {
+  if (!current || !added) return added ?? current;
+  if (current.split(' + ').includes(added)) return current;
+  const both = `${current} + ${added}`;
+  return both.length <= MAX_QUANTITY ? both : added;
+}
+
 /** Shows a change before the server has confirmed it. The server's answer replaces this result. */
 export function applyOperation(items: Item[], operation: Operation, deleted?: Item): Item[] {
   const update = (change: (item: Item) => Item) =>
@@ -126,7 +136,12 @@ export function applyOperation(items: Item[], operation: Operation, deleted?: It
       const again =
         existing.status === 'GEKOCHT'
           ? { ...added, id, name, note, category, icon }
-          : { ...existing, section: added.section === 'NU' ? added.section : existing.section };
+          : {
+              ...existing,
+              quantity: combine(existing.quantity, added.quantity),
+              note: added.note ?? note,
+              section: added.section === 'NU' ? added.section : existing.section,
+            };
       return items.map((item) => (item === existing ? again : item));
     }
     case 'WIJZIGEN':

@@ -1,16 +1,18 @@
 import { afterNextRender, Component, ElementRef, input, output, viewChild } from '@angular/core';
 import { Icon } from './icon';
+import { Toast } from './toast';
 
 /** A panel from the bottom of the screen. The browser takes care of focus, Escape and the background. */
 @Component({
   selector: 'app-sheet',
-  imports: [Icon],
+  imports: [Icon, Toast],
   template: `
     <dialog
       #dialog
       [attr.aria-label]="label()"
       (cancel)="saveInput()"
       (close)="closed.emit()"
+      (pointerdown)="pressed = $event.target"
       (click)="closeOutside($event)"
     >
       <div class="content">
@@ -22,6 +24,7 @@ import { Icon } from './icon';
         </header>
         <ng-content />
       </div>
+      <app-toast />
     </dialog>
   `,
   styles: `
@@ -84,7 +87,11 @@ export class Sheet {
     (this.dialog().nativeElement.querySelector(':focus') as HTMLElement | null)?.blur();
   }
 
+  protected pressed: EventTarget | null = null;
+
+  /** Selecting text and letting go outside the panel is not a reason to close it. */
   protected closeOutside(event: Event): void {
-    if (event.target === this.dialog().nativeElement) this.dialog().nativeElement.close();
+    const dialog = this.dialog().nativeElement;
+    if (event.target === dialog && this.pressed === dialog) dialog.close();
   }
 }

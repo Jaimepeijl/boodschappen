@@ -1,9 +1,13 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, DestroyRef, inject, input, output } from '@angular/core';
 import { Row } from '../catalog/catalog.store';
 import { Icon } from '../common/icon';
 import { ProductIcon } from '../common/product-icon';
 import { NgTemplateOutlet } from '@angular/common';
 import { ListStore } from './list.store';
+
+const HOLD_MS = 500;
+/** A finger never stays perfectly still. */
+const MAX_MOVE_PX = 10;
 
 /** A product on the list: tap to check off, hold or "⋯" for the details. */
 @Component({
@@ -18,6 +22,11 @@ import { ListStore } from './list.store';
         [attr.aria-label]="item.name + (item.quantity ? ', ' + item.quantity : '') + ' afvinken'"
         (click)="store.check(item)"
         (contextmenu)="$event.preventDefault(); details.emit(item.id)"
+        (pointerdown)="press($event)"
+        (pointermove)="moved($event)"
+        (pointerup)="release()"
+        (pointercancel)="release()"
+        (touchend)="lift($event)"
       >
         <span class="circle" aria-hidden="true"></span>
         <ng-container [ngTemplateOutlet]="text" />
@@ -60,4 +69,37 @@ export class ItemRow {
   readonly canEdit = input.required<boolean>();
   readonly details = output<string>();
   protected readonly store = inject(ListStore);
+  private timer?: ReturnType<typeof setTimeout>;
+  private start = { x: 0, y: 0 };
+  private held = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.release());
+  }
+
+  /** Safari on an iPhone has no "contextmenu" event, so holding is measured here. */
+  protected press({ pointerType, clientX: x, clientY: y }: PointerEvent): void {
+    this.release();
+    this.held = false;
+    if (pointerType === 'mouse') return;
+    this.start = { x, y };
+    this.timer = setTimeout(() => {
+      this.held = true;
+      this.details.emit(this.row().item.id);
+    }, HOLD_MS);
+  }
+
+  protected moved({ clientX, clientY }: PointerEvent): void {
+    if (Math.hypot(clientX - this.start.x, clientY - this.start.y) > MAX_MOVE_PX) this.release();
+  }
+
+  protected release(): void {
+    clearTimeout(this.timer);
+  }
+
+  /** Letting go after holding must not check the product off, or tap something in the panel. */
+  protected lift(event: Event): void {
+    if (this.held) event.preventDefault();
+    this.held = false;
+  }
 }

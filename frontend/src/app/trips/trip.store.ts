@@ -52,6 +52,8 @@ export class TripStore {
   /** Goes up when answers that are still under way have become too old. */
   private version = 0;
   private showsOverview = false;
+  /** Requests that are busy, by address. */
+  private readonly runs = new Map<string, { again: boolean; done: Promise<void> }>();
 
   readonly error = signal('');
   /** Newest first. Null until the server has answered. */
@@ -95,22 +97,45 @@ export class TripStore {
 
   async refresh(): Promise<void> {
     if (!this.session.user()?.household) return;
-    const version = ++this.version;
     await Promise.all([
-      this.load<{ trip: Trip | null }>('/api/trips/current', version, ({ trip }) =>
-        this.latest.set(trip),
-      ),
+      this.load<{ trip: Trip | null }>('/api/trips/current', ({ trip }) => this.latest.set(trip)),
       this.showsOverview &&
-        this.load<Trip[]>('/api/trips', version, (trips) => {
+        this.load<Trip[]>('/api/trips', (trips) => {
           this.overview.set(trips);
           this.error.set('');
         }).catch((error) => this.error.set(errorMessage(error))),
     ]).catch(() => undefined); // The question can wait until next time.
   }
 
-  private async load<T>(url: string, version: number, show: (answer: T) => void): Promise<void> {
-    const answer = await firstValueFrom(this.http.get<T>(url));
-    if (version === this.version) show(answer);
+  /**
+   * Asking again during a request becomes one extra request afterwards. Starting over each time would
+   * show nothing at all while others are shopping and the connection is slow.
+   */
+  private load<T>(url: string, show: (answer: T) => void): Promise<void> {
+    const busy = this.runs.get(url);
+    if (busy) {
+      busy.again = true;
+      return busy.done;
+    }
+    const run = { again: false, done: Promise.resolve() };
+    this.runs.set(url, run);
+    run.done = (async () => {
+      try {
+        do {
+          run.again = false;
+          const version = this.version;
+          try {
+            const answer = await firstValueFrom(this.http.get<T>(url));
+            if (version === this.version) show(answer);
+          } catch (error) {
+            if (!run.again) throw error;
+          }
+        } while (run.again);
+      } finally {
+        this.runs.delete(url);
+      }
+    })();
+    return run.done;
   }
 
   /** Quick taps are sent one after the other, and the last one counts. */

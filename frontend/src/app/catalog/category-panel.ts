@@ -1,13 +1,4 @@
-import {
-  Component,
-  computed,
-  inject,
-  input,
-  linkedSignal,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { errorMessage } from '../common/errors';
 import { Sheet } from '../common/sheet';
 import { ListType } from '../lists/list.models';
@@ -41,10 +32,6 @@ export class CategoryPanel {
   private readonly id = computed(() => this.category().id);
   /** Products without a category end up here, so its name is fixed. */
   protected readonly editable = computed(() => this.id() !== 'overig');
-  protected readonly icon = linkedSignal({
-    source: this.id,
-    computation: () => untracked(this.category).icon,
-  });
   protected readonly confirming = signal(false);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
@@ -58,6 +45,18 @@ export class CategoryPanel {
   protected readonly changed = computed(() =>
     this.scope() === 'store' ? this.changedHere() : this.changedEverywhere(),
   );
+
+  /** What is saved now for the supermarkets that the change counts for. */
+  private readonly current = computed(() => {
+    const everywhere = this.store() && this.scope() === 'all';
+    const general = everywhere ? this.catalog.categoriesFor(this.type()) : [];
+    return general.find(({ id }) => id === this.id()) ?? this.category();
+  });
+  /** Null as long as nothing is typed or chosen here. */
+  protected readonly typed = signal<string | null>(null);
+  protected readonly picked = signal<string | null>(null);
+  protected readonly name = computed(() => this.typed() ?? this.current().name);
+  protected readonly icon = computed(() => this.picked() ?? this.current().icon);
 
   /** The only supermarket for which a change counts, if any. */
   private readonly target = computed(() => (this.scope() === 'store' ? this.store() : undefined));

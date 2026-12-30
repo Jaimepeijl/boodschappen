@@ -1,7 +1,7 @@
 import { Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { CatalogStore } from '../catalog/catalog.store';
 import { parse } from '../catalog/match';
-import { Section, ShoppingList } from './list.models';
+import { Item, Section, ShoppingList } from './list.models';
 import { ListStore } from './list.store';
 
 /** Adds products, with suggestions directly below the field. */
@@ -18,7 +18,7 @@ import { ListStore } from './list.store';
         autocapitalize="sentences"
         enterkeyhint="done"
         maxlength="100"
-        (input)="typed.set(field.value)"
+        (input)="typed.set(field.value); known.set(undefined)"
         (focus)="typed.set(field.value)"
       />
       <button [class.primary]="section() === 'NU'">Toevoegen</button>
@@ -32,7 +32,12 @@ import { ListStore } from './list.store';
           }
         </ul>
       }
-      <span class="hidden-text" role="status">{{ count() }}</span>
+      <div role="status">
+        <span class="hidden-text">{{ count() }}</span>
+        @if (known(); as item) {
+          <p>{{ item.name }} staat al {{ item.section === 'NU' ? 'op de lijst' : 'bij Ooit' }}</p>
+        }
+      </div>
     </form>
   `,
   styles: `
@@ -53,7 +58,8 @@ import { ListStore } from './list.store';
       font-size: 1.125rem;
       font-weight: 500;
     }
-    .suggestions {
+    .suggestions,
+    p {
       position: absolute;
       z-index: 1;
       inset: 100% 0 auto;
@@ -63,6 +69,10 @@ import { ListStore } from './list.store';
       border-radius: 12px;
       background: var(--color-surface);
       box-shadow: 0 4px 24px rgb(from var(--color-text) r g b / 0.2);
+    }
+    p {
+      padding: 12px 16px;
+      overflow-wrap: anywhere;
     }
     li + li {
       border-top: 1px solid var(--color-cream);
@@ -86,6 +96,8 @@ export class AddField {
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
 
   protected readonly typed = signal('');
+  /** What was just added, but was there already. Otherwise nothing seems to happen. */
+  protected readonly known = signal<Item | undefined>(undefined);
   protected readonly question = computed(() =>
     this.section() === 'NU' ? 'Wat heb je nodig?' : 'Iets voor ooit?',
   );
@@ -101,18 +113,22 @@ export class AddField {
   protected add(event: Event): void {
     event.preventDefault();
     const text = this.field().nativeElement.value.trim();
-    if (text) this.store.add(text, this.section());
+    this.known.set(text ? this.store.add(text, this.section()) : undefined);
     this.clear();
   }
 
   protected choose(name: string): void {
-    this.store.add({ name, quantity: parse(this.typed()).quantity }, this.section());
+    this.known.set(
+      this.store.add({ name, quantity: parse(this.typed()).quantity }, this.section()),
+    );
     this.clear();
   }
 
   protected leave({ relatedTarget, currentTarget }: FocusEvent): void {
     const inside = (currentTarget as HTMLElement).contains(relatedTarget as Node | null);
-    if (!inside) this.typed.set('');
+    if (inside) return;
+    this.typed.set('');
+    this.known.set(undefined);
   }
 
   private clear(): void {

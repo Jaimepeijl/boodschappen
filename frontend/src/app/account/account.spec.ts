@@ -191,6 +191,30 @@ describe('Huishouden', () => {
     expect(app.page.querySelector('app-share-link')).toBeNull();
   });
 
+  it('toont na een mislukte wijziging weer de echte naam', async () => {
+    const app = await TestApp.open('/huishouden', JAIME);
+    await app.answer('GET', '/api/household', household);
+    await app.answer('GET', '/api/household/invitations', []);
+    const field = app.input('householdName');
+    field.value = 'Peijl';
+    field.dispatchEvent(new Event('change'));
+    await app.answer('PATCH', '/api/household', { code: 'HOUSEHOLD_NAME_INVALID' }, 400);
+    expect(app.text).toContain('Vul een naam in');
+    expect(field.value).toBe('Familie');
+    field.value = ' ';
+    field.dispatchEvent(new Event('change'));
+    app.http.expectNone('/api/household');
+    expect(field.value).toBe('Familie');
+  });
+
+  it('verstuurt een nieuw wachtwoord maar één keer', async () => {
+    const app = await TestApp.open('/huishouden', GUEST);
+    await app.submit({ current: 'oud-wachtwoord', next: 'nieuw-wachtwoord' });
+    expect(app.button('Wachtwoord opslaan').disabled).toBe(true);
+    await app.answer('POST', '/api/account/password', null, 204);
+    expect(app.button('Wachtwoord opslaan').disabled).toBe(false);
+  });
+
   it('verwijdert een lid pas na bevestiging', async () => {
     const app = await TestApp.open('/huishouden', JAIME);
     await app.answer('GET', '/api/household', household);

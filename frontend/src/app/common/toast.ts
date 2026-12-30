@@ -1,5 +1,8 @@
 import {
+  afterNextRender,
   Component,
+  computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -15,6 +18,17 @@ export class ToastService {
   private readonly _toast = signal<{ text: string; undo?: () => void } | null>(null);
   private timer?: ReturnType<typeof setTimeout>;
   readonly toast = this._toast.asReadonly();
+  /** Places that can show the message. Only the last one does: an open panel blocks everything outside it. */
+  private readonly places = signal<readonly object[]>([]);
+  readonly place = computed(() => this.places().at(-1));
+
+  enter(place: object): void {
+    this.places.update((places) => [...places, place]);
+  }
+
+  leave(place: object): void {
+    this.places.update((places) => places.filter((one) => one !== place));
+  }
 
   show(text: string, undo?: () => void): void {
     clearTimeout(this.timer);
@@ -33,12 +47,12 @@ export class ToastService {
   }
 }
 
-/** Short message at the bottom of a page, if possible with an undo button. */
+/** Short message at the bottom of a page or panel, if possible with an undo button. */
 @Component({
   selector: 'app-toast',
   template: `
     <div role="status">
-      @if (toasts.toast(); as toast) {
+      @if (toast(); as toast) {
         <div #box class="toast" popover="manual">
           <span>{{ toast.text }}</span>
           @if (toast.undo) {
@@ -83,12 +97,16 @@ export class ToastService {
 })
 export class Toast {
   protected readonly toasts = inject(ToastService);
+  protected readonly toast = computed(() =>
+    this.toasts.place() === this ? this.toasts.toast() : null,
+  );
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
 
   constructor() {
-    // Opening it again puts the message above a panel that was opened in the meantime.
+    afterNextRender(() => this.toasts.enter(this));
+    inject(DestroyRef).onDestroy(() => this.toasts.leave(this));
     effect(() => {
-      this.toasts.toast();
+      this.toast();
       const box = this.box()?.nativeElement;
       box?.hidePopover?.();
       box?.showPopover?.();

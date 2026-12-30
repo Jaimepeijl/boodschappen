@@ -55,6 +55,7 @@ export class HouseholdPage {
   protected readonly loggingOut = signal(false);
   protected readonly unsent = computed(() => this.queue.pending().length);
   protected readonly error = signal('');
+  protected readonly savingPassword = signal(false);
   protected readonly passwordError = signal('');
   protected readonly isManager = computed(
     () => this.session.user()?.household?.role === 'BEHEERDER',
@@ -92,9 +93,18 @@ export class HouseholdPage {
     );
   }
 
-  protected rename(name: string): Promise<void> {
+  /** After a failure the field shows again what is really saved. */
+  protected rename(field: HTMLInputElement, current: string): Promise<void> {
+    const name = field.value.trim();
+    field.value = name || current;
+    if (!name || name === current) return Promise.resolve();
     return this.attempt(async () => {
-      await firstValueFrom(this.http.patch('/api/household', { name }));
+      try {
+        await firstValueFrom(this.http.patch('/api/household', { name }));
+      } catch (error) {
+        field.value = current;
+        throw error;
+      }
       await this.load();
     });
   }
@@ -142,7 +152,9 @@ export class HouseholdPage {
   protected async changePassword(event: Event): Promise<void> {
     event.preventDefault();
     const form = event.target as HTMLFormElement;
+    if (this.savingPassword()) return;
     this.passwordError.set('');
+    this.savingPassword.set(true);
     try {
       await firstValueFrom(
         this.http.post('/api/account/password', Object.fromEntries(new FormData(form))),
@@ -151,6 +163,8 @@ export class HouseholdPage {
       this.toasts.show('Je wachtwoord is veranderd. Andere apparaten zijn uitgelogd.');
     } catch (error) {
       this.passwordError.set(errorMessage(error));
+    } finally {
+      this.savingPassword.set(false);
     }
   }
 

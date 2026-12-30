@@ -299,6 +299,77 @@ describe('Lijst', () => {
     expect(open(app)).toEqual(['Melk']);
   });
 
+  it('zegt dat een product er al staat, tot je verder typt', async () => {
+    const app = await openList(list([item('a', 'Melk'), item('b', 'Wijn', { section: 'OOIT' })]));
+    await app.submit({ name: 'melk' });
+    expect(app.text).toContain('Melk staat al op de lijst');
+    await type(app, 'name', 'k');
+    expect(app.text).not.toContain('staat al');
+    await app.submit({ someday: 'wijn' });
+    expect(app.text).toContain('Wijn staat al bij Ooit');
+    await app.submit({ name: 'wijn' });
+    expect(app.text).not.toContain('Wijn staat al');
+    expect(open(app).sort()).toEqual(['Melk', 'Wijn']);
+  });
+
+  describe('vasthouden', () => {
+    const touch = (app: TestApp, type: string, x = 50) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: 50,
+      });
+      Object.assign(event, { pointerType: 'touch' });
+      app.button('Melk afvinken').dispatchEvent(event);
+      return event;
+    };
+    const wait = async (app: TestApp) => {
+      await new Promise((resolve) => setTimeout(resolve, 550));
+      await app.settle();
+    };
+
+    // Safari on an iPhone never sends "contextmenu".
+    it('opent de details, en loslaten vinkt dan niet af', async () => {
+      const app = await openList(list([item('a', 'Melk')]));
+      touch(app, 'pointerdown');
+      await wait(app);
+      expect(app.page.querySelector('dialog')).not.toBeNull();
+      touch(app, 'pointerup');
+      expect(touch(app, 'touchend').defaultPrevented).toBe(true);
+    });
+
+    it('doet niets bij een tik of bij scrollen', async () => {
+      const app = await openList(list([item('a', 'Melk')]));
+      touch(app, 'pointerdown');
+      touch(app, 'pointerup');
+      expect(touch(app, 'touchend').defaultPrevented).toBe(false);
+      await wait(app);
+      expect(app.page.querySelector('dialog')).toBeNull();
+      touch(app, 'pointerdown');
+      touch(app, 'pointermove', 80);
+      await wait(app);
+      expect(app.page.querySelector('dialog')).toBeNull();
+    });
+  });
+
+  it('sluit een paneel alleen als je ernaast begint', async () => {
+    const app = await openList(list([item('a', 'Melk')]));
+    await app.click('Details van Melk');
+    const dialog = app.page.querySelector('dialog')!;
+    let closed = 0;
+    dialog.close = () => closed++;
+    const press = (target: Element) =>
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    // Selecting text and letting go outside the panel.
+    press(app.input('itemName'));
+    dialog.click();
+    expect(closed).toBe(0);
+    press(dialog);
+    dialog.click();
+    expect(closed).toBe(1);
+  });
+
   it('vinkt af met één tik en kan dat ongedaan maken', async () => {
     const app = await openList(list([item('a', 'Melk'), item('b', 'Brood')]));
     await app.click('Melk afvinken');
@@ -516,6 +587,7 @@ describe('Lijst', () => {
     expect(open(app)).toEqual([]);
     await app.click('Ongedaan maken');
     expect(open(app)).toEqual(['Melk']);
+    expect(app.page.querySelector('dialog')).toBeNull();
     expect(
       await app.answer('POST', OPERATIONS, { revision: 4, item: item('a', 'Melk') }),
     ).toMatchObject({ type: 'HERSTELLEN' });
@@ -605,6 +677,16 @@ describe('Zonder verbinding', () => {
     expect(app.text).toContain(
       'Deze lijst staat nog niet op je telefoon. Open hem als er weer verbinding is.',
     );
+  });
+
+  it('toont zonder verbinding meteen beide hoeveelheden', async () => {
+    const app = await openList(list([item('a', 'Melk', { quantity: '1 pak' })]));
+    await app.submit({ name: '2 flessen melk' });
+    await app.answer('POST', OPERATIONS, null, 0);
+    const row = () => app.page.querySelector('[data-testid="open"] li small')?.textContent;
+    expect(row()).toBe('1 pak + 2 flessen');
+    await app.submit({ name: '2 flessen melk' });
+    expect(row()).toBe('1 pak + 2 flessen');
   });
 
   it('markeert alleen producten met een wijziging die wacht', async () => {

@@ -219,6 +219,18 @@ describe('Boodschappentochten', () => {
     expect(app.text).toContain('Dorpsstraat');
   });
 
+  it('blijft niet leeg als er steeds iets verandert voordat er antwoord is', async () => {
+    const app = await TestApp.open('/tochten', JAIME);
+    for (let signal = 0; signal < 3; signal++) void store().refresh();
+    await app.settle();
+    await app.answer('GET', '/api/trips', [aTrip('t1')]);
+    expect(app.text).toContain('4 producten');
+    // One more time, for everything that changed during the first request.
+    await app.answer('GET', '/api/trips', [aTrip('t1', { products: 5 })]);
+    expect(app.text).toContain('5 producten');
+    app.http.expectNone('/api/trips');
+  });
+
   it('legt uit dat er geen verbinding is', async () => {
     const app = await TestApp.open('/tochten', JAIME);
     await app.answer('GET', '/api/trips', null, 0);

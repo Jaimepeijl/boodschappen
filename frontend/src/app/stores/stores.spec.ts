@@ -415,6 +415,22 @@ describe('Pagina Supermarkten', () => {
     });
   });
 
+  it('toont de naam en het icoon waarvoor je keuze geldt, en houdt vast wat je al typte', async () => {
+    const here = { id: 'dranken', name: 'Slijterij', icon: 'candle' };
+    const app = await openPage('/supermarkten/s1', [{ ...village, categories: [here] }]);
+    await app.click('Slijterij wijzigen');
+    const field = app.input('categoryName');
+    const chosen = () =>
+      app.page.querySelector('.icons [aria-pressed="true"] use')?.getAttribute('href');
+    expect([field.value, chosen()]).toEqual(['Slijterij', '/producten.svg#candle']);
+    await pick(app, 'Alle supermarkten');
+    expect([field.value, chosen()]).toEqual(['Dranken', '/producten.svg#cup-with-straw']);
+    field.value = 'Drank';
+    field.dispatchEvent(new Event('input'));
+    await pick(app, 'Alleen Dorpsstraat');
+    expect([field.value, chosen()]).toEqual(['Drank', '/producten.svg#candle']);
+  });
+
   it('houdt een gekozen icoon vast als de categorie intussen verplaatst', async () => {
     const app = await openPage('/supermarkten/s1');
     await app.click('Dranken wijzigen');
