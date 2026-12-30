@@ -4,9 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { App } from './app';
+import { BabyStore } from './baby/baby.store';
 import { LocalDb } from './common/local-db';
 import { ChangeQueue } from './lists/change-queue';
-import { clearDatabases } from './testing';
+import { anEntry, clearDatabases, EMMA } from './testing';
 
 describe('App', () => {
   let http: HttpTestingController;
@@ -61,7 +62,9 @@ describe('App', () => {
     expect(statusText(fixture.nativeElement)).toBe(
       'Geen verbinding. 1 wijziging wordt later verstuurd.',
     );
-    add('b');
+    const baby = TestBed.inject(BabyStore);
+    baby.open('u1', { baby: EMMA, entries: [] }, []);
+    baby.add(anEntry('b'));
     await fixture.whenStable();
     expect(statusText(fixture.nativeElement)).toBe(
       'Geen verbinding. 2 wijzigingen worden later verstuurd.',

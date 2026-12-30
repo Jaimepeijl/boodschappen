@@ -4,10 +4,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { firstValueFrom, fromEvent } from 'rxjs';
 import { SessionService } from '../account/session.service';
+import { BabyStore } from '../baby/baby.store';
 import { CatalogStore, Group } from '../catalog/catalog.store';
 import { parse, Typed } from '../catalog/match';
 import { errorCode, errorMessage, isConnectionError } from '../common/errors';
 import { LocalDb } from '../common/local-db';
+import { Runs } from '../common/runs';
 import { lastList, rememberLastList } from '../common/storage';
 import { ToastService } from '../common/toast';
 import { StatusService } from '../status/status.service';
@@ -45,6 +47,7 @@ export class ListStore implements QueueListener {
   private readonly status = inject(StatusService);
   private readonly toasts = inject(ToastService);
   private readonly catalog = inject(CatalogStore);
+  private readonly baby = inject(BabyStore);
 
   private readonly copies = signal<ReadonlyMap<string, ShoppingList>>(new Map());
   private readonly synced = signal(false);
@@ -59,7 +62,7 @@ export class ListStore implements QueueListener {
   /** The highest revision that is known to exist. A copy with a lower one misses changes. */
   private readonly newest = new Map<string, number>();
   /** Requests that are busy, by list or 'sync'. */
-  private readonly runs = new Map<string, { again: boolean; done: Promise<void> }>();
+  private readonly runs = new Runs();
   private refusals: string[] = [];
   private readonly outdated = new Set<string>();
 
@@ -130,6 +133,8 @@ export class ListStore implements QueueListener {
       this.ready = this.read(userId);
     }
     await this.ready;
+    // The baby and the lists do not wait for each other.
+    void this.baby.catchUp();
     await this.queue.send();
     if (this.mayAsk(userId)) await this.sync();
   }
@@ -139,16 +144,18 @@ export class ListStore implements QueueListener {
   }
 
   private async read(userId: string): Promise<void> {
-    const { lists, queue, catalog } = await this.db.open(userId);
+    const { lists, queue, catalog, baby, outgoing } = await this.db.open(userId);
     if (userId !== this.owner) return;
     this.copies.set(new Map(lists.map((list) => [list.id, complete(list)])));
     this.queue.restore(userId, queue);
     this.catalog.restore(catalog);
+    this.baby.open(userId, baby, outgoing);
   }
 
   private empty(): void {
     this.copies.set(new Map());
     this.catalog.restore();
+    this.baby.close();
     this.synced.set(false);
     this.knownAs.set({});
     this.ownRevision.clear();
@@ -200,7 +207,7 @@ export class ListStore implements QueueListener {
 
   /** Fetches every list that changed, also the ones that were never opened. */
   sync(): Promise<void> {
-    return this.once('sync', () => this.syncOnce());
+    return this.runs.once('sync', () => this.syncOnce());
   }
 
   private async syncOnce(): Promise<void> {
@@ -225,7 +232,7 @@ export class ListStore implements QueueListener {
   }
 
   private async refreshIfChanged(list: ListSummary, before?: number): Promise<void> {
-    await this.runs.get(list.id)?.done;
+    await this.runs.finished(list.id);
     const copy = this.copies().get(list.id);
     if (
       !copy ||
@@ -241,26 +248,7 @@ export class ListStore implements QueueListener {
   }
 
   refresh(id: string): Promise<void> {
-    return this.once(id, () => this.refreshOnce(id));
-  }
-
-  /** Asking several times during one request becomes one extra request afterwards. */
-  private once(key: string, action: () => Promise<void>): Promise<void> {
-    const busy = this.runs.get(key);
-    if (busy) {
-      busy.again = true;
-      return busy.done;
-    }
-    const run = { again: false, done: Promise.resolve() };
-    this.runs.set(key, run);
-    run.done = (async () => {
-      do {
-        run.again = false;
-        await action();
-      } while (run.again && this.runs.get(key) === run);
-      if (this.runs.get(key) === run) this.runs.delete(key);
-    })();
-    return run.done;
+    return this.runs.once(id, () => this.refreshOnce(id));
   }
 
   private async refreshOnce(id: string): Promise<void> {
@@ -311,7 +299,7 @@ export class ListStore implements QueueListener {
   }
 
   refreshCatalog(): void {
-    void this.once('catalog', () => this.catalog.refresh());
+    void this.runs.once('catalog', () => this.catalog.refresh());
   }
 
   private hasPending(id: string): boolean {

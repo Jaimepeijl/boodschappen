@@ -8,7 +8,7 @@ import { Icon } from '../common/icon';
 import { ShareLink } from '../common/share-link';
 import { Sheet } from '../common/sheet';
 import { Toast, ToastService } from '../common/toast';
-import { ChangeQueue } from '../lists/change-queue';
+import { Unsent } from '../common/unsent';
 import { ListStore } from '../lists/list.store';
 import { StatusService } from '../status/status.service';
 import { InstallCard } from './install';
@@ -45,7 +45,6 @@ export class HouseholdPage {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   private readonly lists = inject(ListStore);
-  private readonly queue = inject(ChangeQueue);
   protected readonly household = signal<Household | null>(null);
   protected readonly invitations = signal<Invitation[]>([]);
   protected readonly newLink = signal<string | null>(null);
@@ -53,7 +52,7 @@ export class HouseholdPage {
   protected readonly resetLink = signal<string | null>(null);
   protected readonly confirming = signal(false);
   protected readonly loggingOut = signal(false);
-  protected readonly unsent = computed(() => this.queue.pending().length);
+  protected readonly unsent = inject(Unsent).count;
   protected readonly error = signal('');
   protected readonly savingPassword = signal(false);
   protected readonly passwordError = signal('');

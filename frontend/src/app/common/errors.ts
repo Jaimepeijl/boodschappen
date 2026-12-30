@@ -36,6 +36,8 @@ const MESSAGES: Record<string, string> = {
   TRIP_GONE: 'Deze tocht is net veranderd. Kies nog eens.',
   COMPANION_INVALID: 'Deze persoon kun je niet meer kiezen.',
   QUANTITY_INVALID: 'De hoeveelheid mag hoogstens 50 tekens zijn.',
+  BABY_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
+  ENTRY_INVALID: 'Dit kon niet worden opgeslagen. Controleer de tijden.',
   NOTE_INVALID: 'De notitie mag hoogstens 500 tekens zijn.',
 };
 
@@ -50,6 +52,22 @@ export function isConnectionError(error: unknown): boolean {
   if (error instanceof TimeoutError) return true;
   if (!(error instanceof HttpErrorResponse) || errorCode(error)) return false;
   return [0, 200, 404].includes(error.status) || error.status >= 502;
+}
+
+/**
+ * What to do with a change that failed. Only a refusal is final; in all other cases the change is
+ * kept and sent again: after logging in, with a connection, with a new cookie or simply later.
+ */
+export type Failure = 'refused' | 'loggedOut' | 'offline' | 'noCookie' | 'later';
+
+export function failureOf(error: unknown): Failure {
+  const status = error instanceof HttpErrorResponse ? error.status : 0;
+  if (errorCode(error) === 'USER_CHANGED') return 'loggedOut';
+  if (errorCode(error) || status === 400) return 'refused';
+  if (status === 401) return 'loggedOut';
+  if (isConnectionError(error)) return 'offline';
+  // Without a code, 403 means that the cookie for changes is missing.
+  return status === 403 ? 'noCookie' : 'later';
 }
 
 export function errorMessage(error: unknown): string {

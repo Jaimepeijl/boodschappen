@@ -11,6 +11,7 @@ import nl.boodschappen.catalog.HouseholdCatalog;
 import nl.boodschappen.catalog.HouseholdCatalog.Choice;
 import nl.boodschappen.common.ApiException;
 import nl.boodschappen.common.Text;
+import nl.boodschappen.common.Times;
 import nl.boodschappen.list.Item.Section;
 import nl.boodschappen.list.Item.Status;
 import nl.boodschappen.list.ItemRepository.StoredItem;
@@ -30,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class OperationService {
 
-	private static final Duration MAX_AHEAD = Duration.ofMinutes(5);
 
 	private static final Duration MAX_BEHIND = Duration.ofDays(30);
 
@@ -241,7 +241,7 @@ class OperationService {
 	/** Purchases made without a connection keep the time on the phone, unless it is clearly wrong. */
 	private Instant time(Instant phoneTime) {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-		if (phoneTime == null || phoneTime.isAfter(now.plus(MAX_AHEAD)) || phoneTime.isBefore(now.minus(MAX_BEHIND))) {
+		if (phoneTime == null || phoneTime.isAfter(now.plus(Times.MAX_AHEAD)) || phoneTime.isBefore(now.minus(MAX_BEHIND))) {
 			return now;
 		}
 		return phoneTime.truncatedTo(ChronoUnit.MICROS);

@@ -1,8 +1,8 @@
 package nl.boodschappen.list;
 
+import static nl.boodschappen.common.Times.utc;
+
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -103,10 +103,6 @@ class ItemRepository {
 	/** A product is on a list once, however its name is written. */
 	static String nameKey(String name) {
 		return name.toLowerCase(Locale.ROOT);
-	}
-
-	private static OffsetDateTime utc(Instant time) {
-		return time == null ? null : time.atOffset(ZoneOffset.UTC);
 	}
 
 	record StoredItem(Item item, boolean deleted) {

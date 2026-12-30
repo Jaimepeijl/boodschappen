@@ -1,8 +1,8 @@
 import { DestroyRef, DOCUMENT, inject, Injectable, InjectionToken } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SwUpdate } from '@angular/service-worker';
-import { ChangeQueue } from '../lists/change-queue';
 import { LocalDb } from './local-db';
+import { Unsent } from './unsent';
 
 const MINUTE_MS = 60_000;
 const RELOADED_AT = 'herladen';
@@ -22,7 +22,7 @@ export const RELOAD = new InjectionToken<() => void>('RELOAD', {
 export class UpdateService {
   private readonly document = inject(DOCUMENT);
   private readonly updates = inject(SwUpdate);
-  private readonly queue = inject(ChangeQueue);
+  private readonly unsent = inject(Unsent);
   private readonly db = inject(LocalDb);
   private readonly reload = inject(RELOAD);
   private ready = false;
@@ -76,8 +76,8 @@ export class UpdateService {
   }
 
   private async reloadSafely(allowed: () => boolean): Promise<void> {
-    await this.queue.saved();
-    const lost = !this.db.persistent() && this.queue.pending().length > 0;
+    await this.unsent.saved();
+    const lost = !this.db.persistent() && this.unsent.count() > 0;
     if (allowed() && !lost && firstThisMinute()) this.reload();
   }
 }

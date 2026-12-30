@@ -33,10 +33,13 @@ class HouseholdController {
 
 	private final ListAccess lists;
 
-	HouseholdController(UserRepository users, LinkService links, ListAccess lists) {
+	private final HouseholdManagers managers;
+
+	HouseholdController(UserRepository users, LinkService links, ListAccess lists, HouseholdManagers managers) {
 		this.users = users;
 		this.links = links;
 		this.lists = lists;
+		this.managers = managers;
 	}
 
 	@GetMapping
@@ -48,23 +51,23 @@ class HouseholdController {
 	@PatchMapping
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void rename(@RequestBody Name name, @AuthenticationPrincipal CurrentUser current) {
-		users.renameHousehold(managed(current), Text.required(name.name(), 40, "HOUSEHOLD_NAME_INVALID"));
+		users.renameHousehold(managers.requireManaged(current), Text.required(name.name(), 40, "HOUSEHOLD_NAME_INVALID"));
 	}
 
 	@GetMapping("/invitations")
 	List<OpenInvitation> invitations(@AuthenticationPrincipal CurrentUser current) {
-		return links.openInvitations(managed(current));
+		return links.openInvitations(managers.requireManaged(current));
 	}
 
 	@PostMapping("/invitations")
 	CreatedLink invite(@AuthenticationPrincipal CurrentUser current) {
-		return links.createHouseholdInvitation(managed(current), current.id());
+		return links.createHouseholdInvitation(managers.requireManaged(current), current.id());
 	}
 
 	@DeleteMapping("/invitations/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void withdraw(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser current) {
-		links.revokeInvitation(id, managed(current));
+		links.revokeInvitation(id, managers.requireManaged(current));
 	}
 
 	/** Members can leave; only a manager removes others. A household always keeps a manager. */
@@ -72,7 +75,7 @@ class HouseholdController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Transactional
 	void remove(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser current) {
-		UUID householdId = id.equals(current.id()) ? membership(current).householdId() : managed(current);
+		UUID householdId = id.equals(current.id()) ? membership(current).householdId() : managers.requireManaged(current);
 		List<Member> members = users.members(householdId);
 		Member leaving = member(members, id);
 		Member manager = members.stream()
@@ -86,19 +89,11 @@ class HouseholdController {
 
 	@PostMapping("/members/{id}/reset-link")
 	CreatedLink resetLink(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser current) {
-		return links.createReset(member(users.members(managed(current)), id).id(), current.id());
+		return links.createReset(member(users.members(managers.requireManaged(current)), id).id(), current.id());
 	}
 
 	private Membership membership(CurrentUser current) {
 		return users.membership(current.id()).orElseThrow(ApiException::notFound);
-	}
-
-	private UUID managed(CurrentUser current) {
-		Membership membership = membership(current);
-		if (membership.role() != HouseholdRole.BEHEERDER) {
-			throw ApiException.forbidden();
-		}
-		return membership.householdId();
 	}
 
 	private static Member member(List<Member> members, UUID id) {

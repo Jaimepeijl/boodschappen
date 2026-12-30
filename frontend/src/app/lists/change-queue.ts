@@ -1,8 +1,8 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from '../account/session.service';
-import { errorCode, isConnectionError } from '../common/errors';
+import { failureOf } from '../common/errors';
 import { LocalDb } from '../common/local-db';
 import { retryPause } from '../common/retry';
 import { StatusService } from '../status/status.service';
@@ -107,21 +107,18 @@ export class ChangeQueue {
       return true;
     } catch (error) {
       if (owner !== this.owner) return true;
-      const status = error instanceof HttpErrorResponse ? error.status : 0;
-      // Kept for when the owner logs in again.
-      if (errorCode(error) === 'USER_CHANGED') return false;
-      if (errorCode(error) || status === 400) {
+      const failure = failureOf(error);
+      if (failure === 'refused') {
         this.refuse(pending);
         await this.listener?.refused(pending, error);
         return true;
       }
-      // Logged out: the queue continues after logging in again.
-      if (status === 401) return false;
+      // The queue continues when the owner logs in again.
+      if (failure === 'loggedOut') return false;
       this.failures.update((count) => count + 1);
       // Without a connection, ListStore sends again as soon as it returns.
-      if (!isConnectionError(error)) {
-        // Without a code, 403 means that the cookie for changes is missing.
-        if (status === 403) await this.session.load().catch(() => undefined);
+      if (failure !== 'offline') {
+        if (failure === 'noCookie') await this.session.load().catch(() => undefined);
         this.sendLater();
       }
       return false;

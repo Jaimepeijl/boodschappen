@@ -4,7 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { Subject } from 'rxjs';
+import { BabyStore } from '../baby/baby.store';
 import { ChangeQueue } from '../lists/change-queue';
+import { anEntry, EMMA } from '../testing';
 import { LocalDb } from './local-db';
 import { RELOAD, UpdateService } from './update.service';
 
@@ -35,6 +37,12 @@ describe('UpdateService', () => {
       itemId: 'a',
       at: '2027-01-01T10:00:00Z',
     });
+
+  const record = () => {
+    const baby = TestBed.inject(BabyStore);
+    baby.open('u1', { baby: EMMA, entries: [] }, []);
+    baby.add(anEntry('a'));
+  };
 
   beforeEach(() => {
     localStorage.clear();
@@ -134,6 +142,29 @@ describe('UpdateService', () => {
     expect(reload).not.toHaveBeenCalled();
     updates.unrecoverable.next({ reason: 'x' });
     await settle();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('bewaart eerst wat over de baby is bijgehouden', async () => {
+    let saved!: () => void;
+    vi.spyOn(TestBed.inject(LocalDb), 'saveOutgoing').mockReturnValue(
+      new Promise((resolve) => (saved = resolve)),
+    );
+    record();
+    await ready();
+    expect(reload).not.toHaveBeenCalled();
+    saved();
+    await settle();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('gooit niets over de baby weg wat de telefoon niet kan bewaren', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new DOMException('Geblokkeerd', 'SecurityError');
+    });
+    await TestBed.inject(LocalDb).open('u1');
+    record();
+    await ready();
     expect(reload).not.toHaveBeenCalled();
   });
 

@@ -115,6 +115,27 @@ class LiveTest extends ApiTest {
 	}
 
 	@Test
+	void onlyTheHouseholdHearsAboutTheBaby() {
+		Api jaime = manager("jaime");
+		Api anna = member(jaime, "anna");
+		EventStream annaHears = listen(anna);
+		EventStream neighbourHears = listen(otherManager("buur"));
+		jaime.send("PUT", "/api/baby", Map.of("name", "Emma", "enabled", true));
+		annaHears.expect("lijsten", FAST);
+		neighbourHears.expect("lijsten", FAST);
+		String entry = "/api/baby/" + jaime.get("/api/baby").body().path("baby").path("id").asString() + "/entries/" + UUID.randomUUID();
+		var nappy = Map.of("type", "LUIER", "detail", "NAT", "startedAt", Instant.now().toString());
+		jaime.send("PUT", entry, nappy);
+		assertThat(annaHears.expect("baby", FAST).data().size()).isZero();
+		jaime.patch(entry, Map.of("detail", "VIES"));
+		annaHears.expect("baby", FAST);
+		jaime.send("PUT", entry, nappy);
+		jaime.patch(entry, Map.of("detail", "VIES"));
+		assertThat(annaHears.names()).isEmpty();
+		assertThat(neighbourHears.names()).isEmpty();
+	}
+
+	@Test
 	void stalledPhoneDelaysNobody() throws Exception {
 		Api jaime = manager("jaime");
 		Api anna = member(jaime, "anna");

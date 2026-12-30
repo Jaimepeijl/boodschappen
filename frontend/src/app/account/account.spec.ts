@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import Dexie from 'dexie';
+import { BabyStore } from '../baby/baby.store';
 import { ChangeQueue } from '../lists/change-queue';
-import { ANNA, GUEST, JAIME, TestApp } from '../testing';
+import { anEntry, ANNA, EMMA, GUEST, JAIME, TestApp } from '../testing';
 import { SessionService } from './session.service';
 
 const url = () => TestBed.inject(Router).url;
@@ -266,11 +267,13 @@ describe('Huishouden', () => {
     for (const id of ['a', 'b']) {
       queue.add('7', { id, type: 'VERWIJDEREN', itemId: id, at: '2027-01-01T10:00:00Z' });
     }
+    await app.answer('GET', '/api/baby', { baby: EMMA, entries: [] });
+    TestBed.inject(BabyStore).add(anEntry('c'));
     await app.settle();
     await app.click('Uitloggen');
     app.http.expectNone('/api/logout');
     expect(app.text).toContain(
-      'Je hebt 2 wijzigingen die nog niet verstuurd zijn. Als je uitlogt, ben je ze kwijt.',
+      'Je hebt 3 wijzigingen die nog niet verstuurd zijn. Als je uitlogt, ben je ze kwijt.',
     );
     await app.click('Annuleren');
     expect(app.findButton('Toch uitloggen')).toBeUndefined();

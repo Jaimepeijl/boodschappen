@@ -26,7 +26,7 @@ class FakeEventSource extends EventTarget {
 }
 
 describe('LiveService', () => {
-  const handlers = { list: vi.fn(), lists: vi.fn(), trips: vi.fn() };
+  const handlers = { list: vi.fn(), lists: vi.fn(), trips: vi.fn(), baby: vi.fn() };
   let hidden = false;
 
   beforeEach(() => {
@@ -71,6 +71,12 @@ describe('LiveService', () => {
     handlers.trips.mockClear();
     FakeEventSource.open[0].receive('tochten');
     expect(handlers.trips).toHaveBeenCalledTimes(1);
+  });
+
+  it('hoort dat er iets over de baby is bijgehouden', async () => {
+    await login(JAIME);
+    FakeEventSource.open[0].receive('baby');
+    expect(handlers.baby).toHaveBeenCalledTimes(1);
   });
 
   it('is alleen verbonden als iemand is ingelogd en de app zichtbaar is', async () => {

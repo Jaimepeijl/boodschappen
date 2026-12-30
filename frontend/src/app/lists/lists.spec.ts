@@ -808,7 +808,7 @@ describe('Bijwerken', () => {
     await app.settle();
     app.http.expectNone('/api/lists');
     app.http.expectNone('/api/lists/7');
-    read({ lists: [], queue: [] });
+    read({ lists: [], queue: [], outgoing: [] });
     slow.mockRestore();
     await app.settle();
     await app.answer('GET', '/api/lists/7', list([item('a', 'Melk')]));

@@ -1,8 +1,9 @@
 package nl.boodschappen.trip;
 
+import static nl.boodschappen.common.Times.utc;
+
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -252,10 +253,6 @@ public class Trips {
 
 	private static Set<UUID> buyersOf(List<Purchase> purchases) {
 		return purchases.stream().map(Purchase::boughtBy).collect(Collectors.toSet());
-	}
-
-	private static OffsetDateTime utc(Instant time) {
-		return time.atOffset(ZoneOffset.UTC);
 	}
 
 	record Trip(UUID id, Instant startedAt, Instant endedAt, boolean answered, int products, List<String> stores, boolean unknownStore,

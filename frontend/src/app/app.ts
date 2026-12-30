@@ -2,11 +2,12 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { InstallService } from './account/install';
 import { SessionService } from './account/session.service';
+import { BabyStore } from './baby/baby.store';
 import { Icon } from './common/icon';
 import { LiveService } from './common/live.service';
 import { LocalDb } from './common/local-db';
+import { Unsent } from './common/unsent';
 import { UpdateService } from './common/update.service';
-import { ChangeQueue } from './lists/change-queue';
 import { ListStore } from './lists/list.store';
 import { TripStore } from './trips/trip.store';
 import { StatusService } from './status/status.service';
@@ -21,13 +22,13 @@ export class App {
   protected readonly status = inject(StatusService);
   protected readonly session = inject(SessionService);
 
-  private readonly queue = inject(ChangeQueue);
+  private readonly unsent = inject(Unsent);
   private readonly db = inject(LocalDb);
 
   /** Nothing as long as everything works. */
   protected readonly notice = computed(() => {
     const parts = this.status.state() === 'offline' ? ['Geen verbinding'] : [];
-    const count = this.queue.unsent();
+    const count = this.unsent.waiting();
     if (count === 1) parts.push('1 wijziging wordt later verstuurd');
     if (count > 1) parts.push(`${count} wijzigingen worden later verstuurd`);
     if (count && !this.db.persistent()) parts.push('Laat de app open');
@@ -40,14 +41,17 @@ export class App {
     inject(UpdateService);
     const lists = inject(ListStore);
     const trips = inject(TripStore);
+    const baby = inject(BabyStore);
     inject(LiveService).start({
       list: (id, revision) => lists.changed(id, revision),
-      // Signals may have been missed, also about trips.
+      // Signals may have been missed, also about trips and the baby.
       lists: () => {
         void lists.sync();
         void trips.refresh();
+        void baby.refresh();
       },
       trips: () => void trips.refresh(),
+      baby: () => void baby.refresh(),
     });
   }
 }

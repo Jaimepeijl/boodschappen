@@ -8,6 +8,9 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+import nl.boodschappen.baby.BabyAccess;
+import nl.boodschappen.baby.BabyEvents.BabyChanged;
 import nl.boodschappen.list.ListAccess;
 import nl.boodschappen.list.ListEvents.ItemsChanged;
 import nl.boodschappen.list.ListEvents.ListsChanged;
@@ -36,8 +39,11 @@ class LiveConnections {
 
 	private final ListAccess access;
 
-	LiveConnections(ListAccess access) {
+	private final BabyAccess babies;
+
+	LiveConnections(ListAccess access, BabyAccess babies) {
 		this.access = access;
+		this.babies = babies;
 	}
 
 	void add(UUID userId, SseEmitter emitter) {
@@ -58,9 +64,7 @@ class LiveConnections {
 	@TransactionalEventListener(fallbackExecution = true)
 	void itemsChanged(ItemsChanged change) {
 		Map<String, Object> data = Map.of("id", change.listId(), "revision", change.revision());
-		Thread.startVirtualThread(() -> connections.stream()
-			.filter(connection -> access.mayView(change.listId(), connection.userId))
-			.forEach(connection -> connection.signal("lijst", data)));
+		signal("lijst", data, user -> access.mayView(change.listId(), user));
 	}
 
 	/** Goes to everyone, because it says nothing. Someone who lost access has to hear it too. */
@@ -71,9 +75,19 @@ class LiveConnections {
 
 	@TransactionalEventListener(fallbackExecution = true)
 	void tripsChanged(TripsChanged change) {
+		signal("tochten", Map.of(), user -> access.isMember(change.householdId(), user));
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	void babyChanged(BabyChanged change) {
+		signal("baby", Map.of(), user -> babies.mayUse(change.babyId(), user));
+	}
+
+	/** In the background, because finding out who may hear it takes a query for each phone. */
+	private void signal(String name, Map<String, Object> data, Predicate<UUID> mayHear) {
 		Thread.startVirtualThread(() -> connections.stream()
-			.filter(connection -> access.isMember(change.householdId(), connection.userId))
-			.forEach(connection -> connection.signal("tochten", Map.of())));
+			.filter(connection -> mayHear.test(connection.userId))
+			.forEach(connection -> connection.signal(name, data)));
 	}
 
 	/** The server waits for open requests before it stops. */

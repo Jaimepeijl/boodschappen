@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import Dexie from 'dexie';
 import { User } from './account/session.service';
 import { routes } from './app.routes';
+import { Baby, Entry } from './baby/baby.models';
 import { Catalog, Store } from './catalog/catalog.store';
 import { apiInterceptor } from './common/api.interceptor';
 import { Item, ShoppingList } from './lists/list.models';
@@ -24,6 +25,21 @@ export const ANNA: User = {
   household: { id: 'h1', name: 'Familie', role: 'LID' },
 };
 export const GUEST: User = { id: 'u3', username: 'gast', displayName: 'Gast', household: null };
+
+export const EMMA: Baby = { id: 'b1', name: 'Emma', enabled: true };
+
+/** A wet nappy, just now. */
+export const anEntry = (id: string, change: Partial<Entry> = {}): Entry => ({
+  id,
+  type: 'LUIER',
+  detail: 'NAT',
+  amountMl: null,
+  note: null,
+  startedAt: new Date().toISOString(),
+  endedAt: null,
+  by: 'Jaime',
+  ...change,
+});
 
 export const anItem = (id: string, name: string, change: Partial<Item> = {}): Item => ({
   id,
@@ -142,6 +158,7 @@ export class TestApp {
     );
     for (const other of lists.slice(1)) await app.answer('GET', `/api/lists/${other.id}`, other);
     await app.answer('GET', '/api/catalog', catalog);
+    await app.answer('GET', '/api/baby', { baby: null, entries: [] });
     return app;
   }
 

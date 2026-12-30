@@ -1,17 +1,22 @@
 import { Injectable, signal } from '@angular/core';
 import Dexie, { Table } from 'dexie';
 import { firstValueFrom, from, timeout } from 'rxjs';
+import type { BabyCopy, Outgoing } from '../baby/baby.models';
 import type { Catalog } from '../catalog/catalog.store';
 import { Pending, ShoppingList } from '../lists/list.models';
 
 const PREFIX = 'waterpeijl-';
 const CATALOG = 'huishouden';
+const BABY = 'baby';
 const TIMEOUT_MS = 3_000;
 
 export interface Stored {
   lists: ShoppingList[];
   queue: Pending[];
   catalog?: Catalog;
+  baby?: BabyCopy;
+  /** About the baby, still to be sent. */
+  outgoing: Outgoing[];
 }
 
 class UserDb extends Dexie {
@@ -19,11 +24,15 @@ class UserDb extends Dexie {
   readonly queue!: Table<Pending, string>;
   /** One row. */
   readonly catalog!: Table<Catalog, string>;
+  /** One row. */
+  readonly baby!: Table<BabyCopy, string>;
+  readonly babyOutgoing!: Table<Outgoing, string>;
 
   constructor(name: string) {
     super(name);
     this.version(1).stores({ lists: 'id', queue: 'operation.id, order, listId' });
     this.version(2).stores({ catalog: '' });
+    this.version(3).stores({ baby: '', babyOutgoing: 'id' });
   }
 }
 
@@ -43,13 +52,18 @@ export class LocalDb {
     this.db?.close();
     const db = (this.db = new UserDb(PREFIX + userId));
     this._persistent.set(true);
-    const stored = await this.attempt(async () => ({
-      lists: await db.lists.toArray(),
-      queue: await db.queue.orderBy('order').toArray(),
-      catalog: await db.catalog.get(CATALOG),
-    }));
+    const stored = await this.attempt(async () => {
+      const [lists, queue, catalog, baby, outgoing] = await Promise.all([
+        db.lists.toArray(),
+        db.queue.orderBy('order').toArray(),
+        db.catalog.get(CATALOG),
+        db.baby.get(BABY),
+        db.babyOutgoing.toArray(),
+      ]);
+      return { lists, queue, catalog, baby, outgoing };
+    });
     if (stored) void this.deleteOthers(db.name).catch(() => undefined);
-    return stored ?? { lists: [], queue: [] };
+    return stored ?? { lists: [], queue: [], outgoing: [] };
   }
 
   async saveList(list: ShoppingList): Promise<void> {
@@ -70,6 +84,18 @@ export class LocalDb {
     await this.attempt((db) => db.catalog.put(catalog, CATALOG));
   }
 
+  async saveBaby(copy: BabyCopy): Promise<void> {
+    await this.attempt((db) => db.baby.put(copy, BABY));
+  }
+
+  async saveOutgoing(outgoing: Outgoing): Promise<void> {
+    await this.attempt((db) => db.babyOutgoing.put(outgoing));
+  }
+
+  async removeOutgoing(id: string): Promise<void> {
+    await this.attempt((db) => db.babyOutgoing.delete(id));
+  }
+
   async savePending(pending: Pending): Promise<void> {
     await this.attempt((db) => db.queue.put(pending));
   }
@@ -88,7 +114,7 @@ export class LocalDb {
     for (const name of await Dexie.getDatabaseNames()) {
       if (!name.startsWith(PREFIX) || name === own) continue;
       const other = new UserDb(name);
-      if (await other.queue.count()) other.close();
+      if ((await other.queue.count()) || (await other.babyOutgoing.count())) other.close();
       else await other.delete();
     }
   }
