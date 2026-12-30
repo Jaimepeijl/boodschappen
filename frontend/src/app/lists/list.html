@@ -1,8 +1,9 @@
 @if (list(); as list) {
+  <app-install-offer />
   <div class="title">
     <h1>
       <a routerLink="/lijsten" [attr.aria-label]="list.name + ', andere lijst kiezen'">
-        {{ list.name }}<span class="arrow" aria-hidden="true"></span>
+        <span class="arrow back" aria-hidden="true"></span>{{ list.name }}
       </a>
     </h1>
     @if (list.role === 'EIGENAAR') {
@@ -23,7 +24,7 @@
       aria-label="Supermarkt"
       (change)="choice.choose(store.value || null)"
     >
-      <option value="" [selected]="!currentStore()">Geen supermarkt</option>
+      <option value="" [selected]="!currentStore()">Andere supermarkt</option>
       @for (one of catalog.stores(); track one.id) {
         <option [value]="one.id" [selected]="one.id === currentStore()?.id">{{ one.name }}</option>
       }

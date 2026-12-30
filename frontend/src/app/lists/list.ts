@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { InstallOffer } from '../account/install';
 import { CatalogStore, Group } from '../catalog/catalog.store';
 import { Icon } from '../common/icon';
 import { ProductIcon } from '../common/product-icon';
@@ -21,6 +22,7 @@ import { SharePanel } from './share-panel';
   imports: [
     AddField,
     Icon,
+    InstallOffer,
     ItemDetails,
     ItemRow,
     NgTemplateOutlet,

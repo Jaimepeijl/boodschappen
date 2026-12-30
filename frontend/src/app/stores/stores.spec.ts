@@ -73,8 +73,8 @@ describe('Volgorde van categorieën', () => {
 describe('Supermarkt kiezen op de lijst', () => {
   it('verandert meteen de volgorde, zonder verbinding, tot het uitloggen', async () => {
     let app = await TestApp.openLists([groceries()], aCatalog({ stores: [village, south] }));
-    expect(options(app)).toEqual(['Geen supermarkt', 'Dorpsstraat', 'Zuid']);
-    expect(selected(app)).toBe('Geen supermarkt');
+    expect(options(app)).toEqual(['Andere supermarkt', 'Dorpsstraat', 'Zuid']);
+    expect(selected(app)).toBe('Andere supermarkt');
     const usual = ['Bakkerij', 'Zuivel & eieren', 'Dranken'];
     expect(shown().map(([name]) => name)).toEqual(usual);
     await choose(app, 'Dorpsstraat');
@@ -84,7 +84,7 @@ describe('Supermarkt kiezen op de lijst', () => {
     app = await TestApp.open('/lijsten/7', 'offline', { keep: true });
     expect(selected(app)).toBe('Dorpsstraat');
     expect(shown()[0][0]).toBe('Dranken');
-    await choose(app, 'Geen supermarkt');
+    await choose(app, 'Andere supermarkt');
     expect(shown().map(([name]) => name)).toEqual(usual);
     await choose(app, 'Zuid');
     void TestBed.inject(SessionService).logout();
@@ -123,7 +123,7 @@ describe('Supermarkt kiezen op de lijst', () => {
     await app.settle();
     await app.answer('GET', '/api/lists', [{ ...groceries(), openCount: 3 }]);
     await app.answer('GET', '/api/catalog', aCatalog({ stores: [south] }));
-    expect(selected(app)).toBe('Geen supermarkt');
+    expect(selected(app)).toBe('Andere supermarkt');
     await app.click('Melk afvinken');
     expect(await app.answer('POST', OPERATIONS, null, 0)).not.toHaveProperty('storeId', 's1');
   });

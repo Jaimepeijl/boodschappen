@@ -87,6 +87,6 @@ test('een keuze voor één supermarkt geldt alleen daar, ook bij je gezin', asyn
   await expect(headings(anna)).toHaveText(['Huisdier'], { timeout: 2_000 });
   await expect(page.getByText(`In ${village} geldt een eigen keuze.`)).toBeVisible();
   await page.getByRole('button', { name: 'Sluiten' }).tap();
-  await chooseStore(anna, 'Geen supermarkt');
+  await chooseStore(anna, 'Andere supermarkt');
   await expect(headings(anna)).toHaveText(['Overig']);
 });

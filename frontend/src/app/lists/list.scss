@@ -29,6 +29,11 @@
   transform: rotate(45deg);
 }
 
+.back {
+  margin: 0 0.5rem 0 2px;
+  transform: rotate(135deg);
+}
+
 .store {
   display: flex;
   align-items: center;

@@ -12,6 +12,11 @@ const PATHS = {
   klok: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2',
   label: 'M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8h.01',
   vink: 'M5 12.5l4.5 4.5L19 7.5',
+  omlaag: 'M6 9l6 6 6-6',
+  // Like the buttons in Safari on an iPhone.
+  deelKnop: 'M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3',
+  beginscherm:
+    'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3M12 8.5v7M8.5 12h7',
   geenVerbinding:
     'M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-3-2M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 10.7 5M12 20h.01',
 };

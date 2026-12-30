@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { InstallOffer } from '../account/install';
 import { SessionService } from '../account/session.service';
 import { errorMessage, NO_CONNECTION } from '../common/errors';
 import { Toast } from '../common/toast';
@@ -10,8 +11,9 @@ import { ListStore } from './list.store';
 
 @Component({
   selector: 'app-lists',
-  imports: [RouterLink, Toast],
+  imports: [InstallOffer, RouterLink, Toast],
   template: `
+    <app-install-offer />
     <h1>Lijsten</h1>
     @if (store.lists() === null && error()) {
       <p class="error" role="alert">{{ error() }}</p>

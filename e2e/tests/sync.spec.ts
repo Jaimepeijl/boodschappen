@@ -222,7 +222,7 @@ test('willekeurige wijzigingen op drie telefoons eindigen gelijk', async ({ page
       const action = random();
       if (random() < 0.25) await phone.context().setOffline(random() < 0.6);
       const attempt = async () => {
-        if (random() < 0.15) await phone.getByLabel('Supermarkt').selectOption({ label: pick(['Geen supermarkt', ...stores]) }, quickly);
+        if (random() < 0.15) await phone.getByLabel('Supermarkt').selectOption({ label: pick(['Andere supermarkt', ...stores]) }, quickly);
         if (action < 0.3) {
           await phone.getByLabel(FIELD).fill(product, quickly);
           await phone.getByLabel(FIELD).press('Enter', quickly);
@@ -250,7 +250,7 @@ test('willekeurige wijzigingen op drie telefoons eindigen gelijk', async ({ page
     }
   }
   for (const phone of phones) await phone.context().setOffline(false);
-  for (const label of ['Geen supermarkt', ...stores]) {
+  for (const label of ['Andere supermarkt', ...stores]) {
     for (const phone of phones) await chooseStore(phone, label);
     await expectSame(phones, id);
   }

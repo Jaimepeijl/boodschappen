@@ -4,6 +4,7 @@ const LAST_LIST = 'laatste-lijst';
 const STORE = 'supermarkt';
 const DISMISSED_TRIP = 'samen-gesloten';
 const SOMEDAY = 'ooit-open';
+const INSTALL_OFFER = 'installeren-gesloten';
 export const USER_KEY = 'gebruiker';
 
 /** The phone may block storage; the app then simply starts without what it remembered. */
@@ -36,6 +37,10 @@ export const rememberDismissedTrip = (id: string) => write(DISMISSED_TRIP, id);
 
 export const isSomedayOpen = () => read(SOMEDAY) === 'ja';
 export const rememberSomedayOpen = (open: boolean) => write(SOMEDAY, open ? 'ja' : null);
+
+/** About this phone, not about the user: logging out does not bring the offer back. */
+export const installOfferClosed = () => read(INSTALL_OFFER) === 'ja';
+export const rememberInstallOfferClosed = () => write(INSTALL_OFFER, 'ja');
 
 /** After logging out the next user starts without the choices of this one. */
 export function forgetChoices(): void {
