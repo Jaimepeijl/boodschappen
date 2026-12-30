@@ -6,7 +6,17 @@ import { App } from '../app';
 import { lastList, rememberBabyOpen, rememberLastList } from '../common/storage';
 import { ToastService } from '../common/toast';
 import { ListStore } from '../lists/list.store';
-import { aList, anEntry, ANNA, clearDatabases, EMMA, GUEST, JAIME, TestApp } from '../testing';
+import {
+  aList,
+  anEntry,
+  ANNA,
+  clearDatabases,
+  EMMA,
+  GUEST,
+  JAIME,
+  TestApp,
+  plain,
+} from '../testing';
 import { Baby, Entry } from './baby.models';
 import { BabyStore } from './baby.store';
 
@@ -18,20 +28,13 @@ const url = () => TestBed.inject(Router).url;
 const store = () => TestBed.inject(BabyStore);
 const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
-/** The page is loaded separately, which takes a moment. Leaves the clock alone. */
-async function arrive(app: TestApp): Promise<void> {
-  for (let i = 0; i < 40 && url() === '/'; i++) await app.settle();
-  expect(url()).not.toBe('/');
-  await app.settle();
-}
-
 async function open(
   entries: Entry[] = [],
   { user = JAIME as User, baby = EMMA as Baby | null, path = '/baby' } = {},
 ): Promise<TestApp> {
   const app = await TestApp.open(path, user);
   await app.answer('GET', '/api/baby', { baby, entries });
-  await arrive(app);
+  await app.arrive();
   return app;
 }
 
@@ -41,10 +44,7 @@ async function comeBack(app: TestApp): Promise<void> {
   await app.settle();
 }
 
-const rows = (app: TestApp) =>
-  [...app.page.querySelectorAll('.rows .entry')].map((row) =>
-    (row.textContent ?? '').replace(/\s+/g, ' ').trim(),
-  );
+const rows = (app: TestApp) => [...app.page.querySelectorAll('.rows .entry')].map(plain);
 const recorded = (app: TestApp) => app.page.querySelector('.recorded');
 const summary = (app: TestApp) =>
   [...app.page.querySelectorAll('dl div')].map((line) =>
@@ -229,13 +229,8 @@ describe('Babyscherm', () => {
     expect([...app.page.querySelectorAll('h2')].map((h) => h.textContent)).toEqual([
       'Vandaag',
       'Gisteren',
-      'Dinsdag 5 januari',
     ]);
-    expect(rows(app)).toEqual([
-      '08:00 Luier, nat Anna',
-      '23:00 Luier, nat Beetje rood Jaime',
-      '10:00 Luier, nat en vies Jaime',
-    ]);
+    expect(rows(app)).toEqual(['08:00 Luier, nat Anna', '23:00 Luier, nat Beetje rood Jaime']);
   });
 
   it('laat zien wat nog verstuurd moet worden', async () => {
@@ -479,7 +474,7 @@ describe('Beginscherm', () => {
   it('begint met de baby als die het laatst open was, ook zonder verbinding', async () => {
     await open([anEntry('a')]);
     const app = await TestApp.open('/', 'offline', { keep: true });
-    await arrive(app);
+    await app.arrive();
     expect(url()).toBe('/baby');
     expect(rows(app)).toEqual(['14:00 Luier, nat Jaime']);
   });

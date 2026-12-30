@@ -1,0 +1,77 @@
+<h1>
+  <a routerLink="/baby" aria-label="Overzicht, terug naar de baby">
+    <span class="arrow back" aria-hidden="true"></span>Overzicht
+  </a>
+</h1>
+<app-period-choice
+  #choice
+  storageKey="baby-periode"
+  [now]="now()"
+  [shown]="shown()"
+  (chosen)="load($event)"
+/>
+
+@if (days(); as days) {
+  <p class="about muted">{{ about() }}</p>
+  @if (averages().length) {
+    <section class="averages">
+      <h2>Gemiddeld per dag</h2>
+      @for (line of averages(); track $index) {
+        <div>
+          {{ line.text }}
+          @if (line.days) {
+            <small>({{ line.days }})</small>
+          }
+        </div>
+      }
+    </section>
+  }
+  @for (day of days; track day.date) {
+    @let isOpen = openDays().has(day.date);
+    <section class="day">
+      <h2>
+        <button type="button" [attr.aria-expanded]="isOpen" (click)="toggle(day.date)">
+          <span class="arrow" aria-hidden="true"></span>
+          <span class="name">{{ dayName(day.date) }}</span>&ngsp;
+          <span class="totals">{{ totals(day) }}</span>
+        </button>
+      </h2>
+      @if (isOpen) {
+        <ul class="rows">
+          @for (entry of day.entries; track entry.id) {
+            <li><app-entry-row [entry]="entry" [now]="now()" (opened)="open($event)" /></li>
+          } @empty {
+            <li class="muted">De slaap begon een dag eerder.</li>
+          }
+        </ul>
+      } @else {
+        @let notes = notesOf(day);
+        @if (notes.length) {
+          <ul class="notes">
+            @for (entry of notes; track entry.id) {
+              <li>
+                <span>{{ clock(entry.startedAt) }}</span>&ngsp;
+                <span class="note">{{ entry.note }}</span>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </section>
+  } @empty {
+    <p>Niets bijgehouden in deze periode.</p>
+  }
+} @else if (error()) {
+  <p class="notice" role="alert">{{ error() }}</p>
+  <div class="actions">
+    <button type="button" (click)="retry()">Opnieuw proberen</button>
+    <button type="button" (click)="choice.pick('2W')">Toon 2W</button>
+  </div>
+} @else {
+  <p class="muted" role="status">Laden…</p>
+}
+
+@if (details(); as entry) {
+  <app-entry-details [entry]="entry" [anyTime]="true" (closed)="close()" />
+}
+<app-toast />

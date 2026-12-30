@@ -1,3 +1,5 @@
+import { Dates, isoDate, midnight, momentsOf } from '../common/period';
+
 export interface Baby {
   id: string;
   name: string;
@@ -50,11 +52,25 @@ export interface Totals {
   sleepMs: number;
 }
 
+export interface Day extends Totals {
+  /** yyyy-mm-dd */
+  date: string;
+  entries: Entry[];
+}
+
+export interface Average {
+  value: number;
+  /** Over how many days. */
+  days: number;
+}
+export type Averages = Partial<Record<keyof Totals, Average>>;
+
 const MINUTE_MS = 60_000;
 const SAME_FEEDING_MS = 30 * MINUTE_MS;
 /** Somebody then forgot "Wakker", so nobody knows how long the sleep was. */
 const LONGEST_SLEEP_MS = 14 * 60 * MINUTE_MS;
-const KEPT_MS = 14 * 24 * 60 * MINUTE_MS;
+/** The phone keeps this much. */
+export const KEPT_MS = 14 * 24 * 60 * MINUTE_MS;
 
 const start = (entry: Entry) => Date.parse(entry.startedAt);
 const end = (entry: Entry) => Date.parse(entry.endedAt!);
@@ -88,11 +104,12 @@ export function latest(entries: Entry[], now: Date): Latest {
 
 /** Since midnight on this phone. Someone who was asleep before counts only from midnight. */
 export function today(entries: Entry[], now: Date): Totals {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayStart = midnight(isoDate(now)).getTime();
+  const sleep = sleeps(entries, now).map(([from, to]) => to - Math.max(from, dayStart));
   return {
-    feedings: feedingStarts(entries).filter((time) => time >= midnight).length,
-    nappies: entries.filter((entry) => entry.type === 'LUIER' && start(entry) >= midnight).length,
-    sleepMs: sleepBetween(entries, midnight, now.getTime(), now),
+    feedings: feedingStarts(entries).filter((time) => time >= dayStart).length,
+    nappies: entries.filter((entry) => entry.type === 'LUIER' && start(entry) >= dayStart).length,
+    sleepMs: sleep.reduce((total, ms) => total + Math.max(0, ms), 0),
   };
 }
 
@@ -105,20 +122,78 @@ function feedingStarts(entries: Entry[]): number[] {
     .filter((time, i, times) => !i || time - times[i - 1] > SAME_FEEDING_MS);
 }
 
-/** Two people may have recorded the same sleep, so overlapping parts count once. */
-function sleepBetween(entries: Entry[], from: number, to: number, now: Date): number {
-  const periods = entries
+/** Two people may have recorded the same sleep, so overlapping parts become one. */
+function sleeps(entries: Entry[], now: Date): [number, number][] {
+  const merged: [number, number][] = [];
+  entries
     .filter((entry) => entry.type === 'SLAAP' && (entry.endedAt || isAsleep(entry, now)))
-    .map((entry) => [start(entry), entry.endedAt ? end(entry) : now.getTime()])
-    .sort(([a], [b]) => a - b);
-  let total = 0;
-  let counted = from;
-  for (const [begin, finish] of periods) {
-    const until = Math.min(finish, to);
-    total += Math.max(0, until - Math.max(begin, counted));
-    counted = Math.max(counted, until);
+    .map((entry): [number, number] => [
+      start(entry),
+      entry.endedAt ? Math.min(end(entry), now.getTime()) : now.getTime(),
+    ])
+    .sort(([a], [b]) => a - b)
+    .forEach(([from, to]) => {
+      const last = merged.at(-1);
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+      else merged.push([from, to]);
+    });
+  return merged;
+}
+
+function limits(dates: Dates): [number, number] {
+  const { from, to } = momentsOf(dates);
+  return [from ? Date.parse(from) : -Infinity, to ? Date.parse(to) : Infinity];
+}
+
+/** Whether an entry falls in the period, by the same rule as the server. */
+export function isIn(dates: Dates): (entry: Entry) => boolean {
+  const [from, to] = limits(dates);
+  return (entry) =>
+    start(entry) < to && (start(entry) >= from || (!!entry.endedAt && end(entry) > from));
+}
+
+/** Newest first, without the days on which nothing happened. */
+export function days(entries: Entry[], dates: Dates, now: Date): Day[] {
+  const found = new Map<string, Day>();
+  const dayOf = (time: number) => {
+    const own = isoDate(new Date(time));
+    // Sleep that was already going on belongs to the first day.
+    const date = dates.from && own < dates.from ? dates.from : own;
+    let day = found.get(date);
+    if (!day) found.set(date, (day = { date, feedings: 0, nappies: 0, sleepMs: 0, entries: [] }));
+    return day;
+  };
+  for (const entry of [...entries].sort(newestFirst)) {
+    const day = dayOf(start(entry));
+    day.entries.push(entry);
+    if (entry.type === 'LUIER') day.nappies++;
   }
-  return total;
+  for (const time of feedingStarts(entries)) dayOf(time).feedings++;
+  const [first, last] = limits(dates);
+  for (const [from, to] of sleeps(entries, now)) {
+    const until = Math.min(to, last);
+    for (let time = Math.max(from, first); time < until;) {
+      const next = Math.min(midnight(isoDate(new Date(time)), 1).getTime(), until);
+      dayOf(time).sleepMs += next - time;
+      time = next;
+    }
+  }
+  return [...found.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Per kind over the days on which it was recorded: a forgotten day is not a day without. */
+export function averages(days: Day[], now: Date): Averages {
+  const today = isoDate(now);
+  const average = (kind: keyof Totals): Average | undefined => {
+    const values = days.filter(({ date }) => date !== today).flatMap((day) => day[kind] || []);
+    if (!values.length) return undefined;
+    return { value: values.reduce((a, b) => a + b) / values.length, days: values.length };
+  };
+  return {
+    feedings: average('feedings'),
+    nappies: average('nappies'),
+    sleepMs: average('sleepMs'),
+  };
 }
 
 /** The breast that was not last. */

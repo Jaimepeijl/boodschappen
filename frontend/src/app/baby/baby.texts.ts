@@ -1,4 +1,5 @@
-import { Entry, isAsleep, Latest, Totals } from './baby.models';
+import { midnight } from '../common/period';
+import { Averages, Entry, isAsleep, Latest, Totals } from './baby.models';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -87,4 +88,36 @@ export function totals({ feedings, nappies, sleepMs }: Totals): string {
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+/** With the year only when it is another one. */
+function shortFormat(options: Intl.DateTimeFormatOptions) {
+  const base = { day: 'numeric', month: 'short', ...options } as const;
+  const thisYear = new Intl.DateTimeFormat('nl-NL', base);
+  const otherYear = new Intl.DateTimeFormat('nl-NL', { ...base, year: 'numeric' });
+  return (date: string, now: Date) => {
+    const day = midnight(date);
+    return (day.getFullYear() === now.getFullYear() ? thisYear : otherYear).format(day);
+  };
+}
+
+/** "wo 20 jan" */
+export const shortDay = shortFormat({ weekday: 'short' });
+/** "20 jan" */
+export const shortDate = shortFormat({});
+
+/** The number of days is only mentioned when it is not the same for every kind. */
+export function averageLines(averages: Averages): { text: string; days: string }[] {
+  const nothing: Totals = { feedings: 0, nappies: 0, sleepMs: 0 };
+  const found = (['feedings', 'nappies', 'sleepMs'] as const).flatMap((kind) => {
+    const average = averages[kind];
+    if (!average) return [];
+    const value = kind === 'sleepMs' ? average.value : Math.round(average.value);
+    return { text: totals({ ...nothing, [kind]: value }), days: average.days };
+  });
+  const differ = new Set(found.map(({ days }) => days)).size > 1;
+  return found.map(({ text, days }) => ({
+    text,
+    days: differ ? `${days} ${days === 1 ? 'dag' : 'dagen'}` : '',
+  }));
 }

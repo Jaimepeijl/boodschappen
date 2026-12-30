@@ -56,6 +56,12 @@ export const routes: Routes = [
     title: 'Baby · WaterPeijl',
   },
   {
+    path: 'baby/overzicht',
+    loadComponent: () => import('./baby/baby-overview').then((file) => file.BabyOverview),
+    canActivate: [authGuard, babyGuard],
+    title: 'Overzicht · WaterPeijl',
+  },
+  {
     path: '',
     pathMatch: 'full',
     redirectTo: () => {

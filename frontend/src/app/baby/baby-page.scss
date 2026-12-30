@@ -33,9 +33,7 @@ dd {
   background: var(--color-sage-soft);
 
   // Muted text is too light on this background.
-  small {
-    color: inherit;
-  }
+  --color-text-muted: var(--color-text);
 }
 
 .chips {
@@ -54,39 +52,10 @@ dd {
   }
 }
 
-.entry {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  min-height: 56px;
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 16px 8px 16px 0;
-  border: 0;
-  color: inherit;
-  font-weight: 400;
-  text-align: left;
-}
-
-.time {
-  font-weight: 600;
-}
-
-.text {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.note {
-  display: block;
-  font-size: 0.875rem;
-  white-space: pre-line;
-}
-
-.waiting {
-  color: var(--color-orange);
+.overview {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
 }
 
 .record {

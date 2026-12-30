@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, withComponentInputBinding, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideServiceWorker } from '@angular/service-worker';
 import Dexie from 'dexie';
@@ -109,6 +109,9 @@ export const aCatalog = (change: Partial<Catalog> = {}): Catalog => ({
   ...change,
 });
 
+/** The text as people see it. */
+export const plain = (element: Element) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+
 export async function clearDatabases(): Promise<void> {
   for (const name of await Dexie.getDatabaseNames()) await Dexie.delete(name);
 }
@@ -175,6 +178,14 @@ export class TestApp {
 
   get text(): string {
     return (this.page.textContent ?? '').replace(/\s+/g, ' ');
+  }
+
+  /** Pages that are loaded separately take a moment. Leaves the clock alone. */
+  async arrive(): Promise<void> {
+    const router = TestBed.inject(Router);
+    for (let i = 0; i < 40 && router.url === '/'; i++) await this.settle();
+    if (router.url === '/') throw new Error('De pagina is niet geopend');
+    await this.settle();
   }
 
   async settle(): Promise<void> {

@@ -1,28 +1,24 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
   computed,
-  DestroyRef,
-  DOCUMENT,
-  effect,
   ElementRef,
   inject,
   Injector,
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { SessionService } from '../account/session.service';
-import { Icon } from '../common/icon';
-import { rememberBabyOpen } from '../common/storage';
+import { isoDate, midnight } from '../common/period';
 import { Toast } from '../common/toast';
 import { Entry, isAsleep, latest, nextSide, recentAmounts, today } from './baby.models';
+import { babyScreen } from './baby-screen';
 import { BabyStore } from './baby.store';
-import { clock, dayName, describe, summary, totals } from './baby.texts';
+import { dayName, describe, summary, totals } from './baby.texts';
 import { EntryDetails } from './entry-details';
+import { EntryRow } from './entry-row';
 
-const TICK_MS = 15_000;
 /** Afterwards nobody corrects the time with one tap any more. */
 const JUST_MS = 2 * 60_000;
 const DOUBLE_TAP_MS = 2_000;
@@ -37,7 +33,7 @@ interface Just {
 /** One tap records what happened now; everything else is optional and can be done afterwards. */
 @Component({
   selector: 'app-baby',
-  imports: [EntryDetails, Icon, NgTemplateOutlet, Toast],
+  imports: [EntryDetails, EntryRow, RouterLink, Toast],
   templateUrl: './baby-page.html',
   styleUrl: './baby-page.scss',
 })
@@ -45,7 +41,6 @@ export class BabyPage {
   protected readonly store = inject(BabyStore);
   private readonly session = inject(SessionService);
 
-  private readonly tick = signal(0);
   private readonly just = signal<Just | null>(null);
   private readonly recordedRow = viewChild<ElementRef<HTMLElement>>('recordedRow');
   private readonly injector = inject(Injector);
@@ -62,12 +57,7 @@ export class BabyPage {
     { name: 'Allebei', full: 'Luier allebei', detail: 'ALLEBEI' },
   ] as const;
 
-  /** Moves on by itself, and with every entry. */
-  protected readonly now = computed(() => {
-    this.tick();
-    this.store.entries();
-    return new Date();
-  });
+  protected readonly now = babyScreen(() => this.store.entries());
   protected readonly summary = computed(() =>
     summary(latest(this.store.entries(), this.now()), this.now()),
   );
@@ -86,20 +76,20 @@ export class BabyPage {
     if (entry?.detail !== 'FLES') return [];
     return recentAmounts(this.store.entries().filter(({ id }) => id !== entry.id));
   });
-  /** What was just recorded is above the days. */
+  /** Today and yesterday; the rest is in the overview. What was just recorded is above them. */
   protected readonly days = computed(() => {
+    const today = isoDate(this.now());
+    const shown = [today, isoDate(midnight(today, -1))];
     const days: { name: string; entries: Entry[] }[] = [];
     for (const entry of this.store.entries()) {
       if (entry.id === this.recorded()?.id) continue;
+      if (!shown.includes(isoDate(new Date(entry.startedAt)))) continue;
       const name = dayName(entry.startedAt, this.now());
       if (days.at(-1)?.name === name) days.at(-1)!.entries.push(entry);
       else days.push({ name, entries: [entry] });
     }
     return days;
   });
-  protected readonly waiting = computed(
-    () => new Set(this.store.unsent() ? this.store.pending().map(({ id }) => id) : []),
-  );
 
   private readonly opened = signal<{ id: string; writing: boolean; draft?: Entry } | null>(null);
   protected readonly details = computed(() => {
@@ -109,26 +99,6 @@ export class BabyPage {
     const entry = known ?? opened.draft;
     return entry ? { entry, isNew: !known, writing: opened.writing } : null;
   });
-
-  constructor() {
-    rememberBabyOpen(true);
-    const router = inject(Router);
-    effect(() => {
-      // Turned off, or no access any more.
-      if (this.store.baby()?.enabled) return;
-      rememberBabyOpen(false);
-      void router.navigateByUrl('/lijsten', { replaceUrl: true });
-    });
-    const document = inject(DOCUMENT);
-    const listening = new AbortController();
-    const moveOn = () => this.tick.update((tick) => tick + 1);
-    document.addEventListener('visibilitychange', moveOn, { signal: listening.signal });
-    const timer = setInterval(moveOn, TICK_MS);
-    inject(DestroyRef).onDestroy(() => {
-      listening.abort();
-      clearInterval(timer);
-    });
-  }
 
   protected record(type: Entry['type'], detail: Entry['detail']): void {
     if (this.isDoubleTap(`${type} ${detail}`)) return;
@@ -222,12 +192,9 @@ export class BabyPage {
     this.opened.set(null);
   }
 
-  protected readonly clock = clock;
   protected describe(entry: Entry): string {
     return describe(entry, this.now());
   }
-  /** Templates do not know the types of what they are given. */
-  protected readonly asEntry = (entry: Entry) => entry;
 }
 
 function notBefore(start: string, time: number): string {

@@ -57,7 +57,7 @@
   </p>
   @if (recorded(); as entry) {
     <section #recordedRow class="recorded" aria-label="Net bijgehouden">
-      <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ entry }" />
+      <app-entry-row [entry]="entry" [now]="now()" (opened)="open($event)" />
       <div class="chips">
         @for (amount of amounts(); track amount) {
           <button
@@ -80,10 +80,12 @@
     <h2>{{ day.name }}</h2>
     <ul class="rows">
       @for (entry of day.entries; track entry.id) {
-        <li><ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ entry }" /></li>
+        <li><app-entry-row [entry]="entry" [now]="now()" (opened)="open($event)" /></li>
       }
     </ul>
   }
+
+  <p><a class="overview" routerLink="/baby/overzicht">Overzicht</a></p>
 
   @if (details(); as details) {
     <app-entry-details
@@ -95,22 +97,3 @@
   }
 }
 <app-toast />
-
-<ng-template #row let-given="entry">
-  @let entry = asEntry(given);
-  <button type="button" class="entry" (click)="open(entry.id)">
-    <span class="time">{{ clock(entry.startedAt) }}</span>
-    <span class="text">
-      {{ describe(entry) }}
-      @if (entry.note) {
-        <span class="note">{{ entry.note }}</span>
-      }</span
-    >&ngsp;
-    @if (waiting().has(entry.id)) {
-      <span class="waiting"
-        ><app-icon name="klok" /><span class="hidden-text">nog niet verstuurd</span></span
-      >
-    }
-    <small>{{ entry.by }}</small>
-  </button>
-</ng-template>

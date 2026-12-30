@@ -5,6 +5,7 @@ import {
   expectGoodPage,
   invite,
   login,
+  request,
   test,
   unique,
   waitForServiceWorker,
@@ -268,4 +269,53 @@ test("na scrollen is te zien wat je net hebt bijgehouden", async ({ page }) => {
   await expect(
     recorded.getByRole("button", { name: "Ongedaan maken" }),
   ).toBeInViewport();
+});
+
+test("het overzicht toont een langere periode, ook op de telefoon van een ander", async ({ page, browser }) => {
+  await start(page);
+  const anna = await invite(page, browser, unique("anna"));
+  const { baby } = await (await page.context().request.get("/api/baby")).json();
+  const time = new Date();
+  time.setDate(time.getDate() - 20);
+  time.setHours(10, 15, 0, 0);
+  const entry = { type: "LUIER", detail: "NAT", note: "Vraag over huid", startedAt: time.toISOString() };
+  await request(page, "PUT", `/api/baby/${baby.id}/entries/${crypto.randomUUID()}`, entry);
+  const day = (phone: Page) => phone.getByRole("button", { name: /1 luier/ });
+  for (const phone of [page, anna]) {
+    await openBaby(phone);
+    await phone.getByRole("link", { name: "Overzicht" }).tap();
+    await expect(phone.getByText("Niets bijgehouden in deze periode.")).toBeVisible();
+    await button(phone, "1M (1 maand)").tap();
+    await expect(phone.getByText("Vraag over huid")).toBeVisible();
+  }
+  await expectGoodPage(page);
+  for (const phone of [page, anna]) await day(phone).tap();
+  await rows(page).tap();
+  await expectGoodPage(page);
+  await page.getByRole("textbox", { name: "Notitie" }).fill("Is over");
+  await button(page, "Sluiten").tap();
+  await expect(rows(anna)).toContainText("Is over", { timeout: 2_000 });
+
+  // Own dates: exactly that day.
+  const two = (value: number) => String(value).padStart(2, "0");
+  const date = `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())}`;
+  await button(page, "Aangepast").tap();
+  await page.getByLabel("Van", { exact: true }).fill(date);
+  await page.getByLabel("Tot en met").fill(date);
+  await expect(page.getByText("Nog niet toegepast.")).toBeVisible();
+  await expectGoodPage(page);
+  await button(page, "Toepassen").tap();
+  await expect(page.getByText("Nog niet toegepast.")).toBeHidden();
+  await expect(day(page)).toBeVisible();
+
+  // Without a connection only the last two weeks are there.
+  await page.context().setOffline(true);
+  await button(page, "3M (3 maanden)").tap();
+  await expect(page.getByText("Voor een langere periode heb je verbinding nodig.")).toBeVisible();
+  await expectGoodPage(page);
+  await button(page, "Toon 2W").tap();
+  await expect(page.getByText("Niets bijgehouden in deze periode.")).toBeVisible();
+  await button(page, "3M (3 maanden)").tap();
+  await page.context().setOffline(false);
+  await expect(day(page)).toBeVisible({ timeout: 40_000 });
 });

@@ -1,9 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom, Observable } from 'rxjs';
+import { firstValueFrom, Observable, Subject, takeUntil } from 'rxjs';
 import { SessionService } from '../account/session.service';
 import { errorCode, errorMessage, failureOf } from '../common/errors';
 import { LocalDb } from '../common/local-db';
+import { Dates, momentsOf } from '../common/period';
 import { retryPause } from '../common/retry';
 import { Runs } from '../common/runs';
 import { ToastService } from '../common/toast';
@@ -13,7 +14,9 @@ import {
   BabyCopy,
   Changes,
   Entry,
+  isIn,
   isRecent,
+  KEPT_MS,
   merge,
   newestFirst,
   Outgoing,
@@ -22,6 +25,12 @@ import {
 interface Saved {
   entry: Entry;
   deleted: boolean;
+}
+
+interface Chosen {
+  dates: Dates;
+  /** The phone already has everything in it. */
+  onPhone: boolean;
 }
 
 const NOTHING: BabyCopy = { baby: null, entries: [] };
@@ -45,6 +54,13 @@ export class BabyStore {
   private readonly copy = signal<BabyCopy>(NOTHING);
   private readonly _pending = signal<Outgoing[]>([]);
   private readonly failures = signal(0);
+  private readonly chosen = signal<Chosen | null>(null);
+  /** Of the chosen period, when the phone does not have it. */
+  private readonly fetched = signal<Entry[] | null>(null);
+  private readonly _periodError = signal<unknown>(null);
+  /** Only the answer to the last question about a period counts. */
+  private questions = 0;
+  private readonly superseded = new Subject<void>();
   private owner?: string;
   private sending = false;
   private saving: Promise<void> = Promise.resolve();
@@ -59,15 +75,36 @@ export class BabyStore {
   private opened = opening();
   private asked = opening();
 
-  readonly baby = computed<Baby | null>(() => this.copy().baby);
+  readonly baby = computed<Baby | null>(() => this.copy().baby, { equal: isSame });
   readonly pending = this._pending.asReadonly();
   /** Entries that are waiting for the connection; normally sending takes only a moment. */
   readonly unsent = computed(() =>
     this.failures() || this.status.state() === 'offline' ? this._pending().length : 0,
   );
+  readonly waiting = computed(
+    () => new Set(this.unsent() ? this._pending().map(({ id }) => id) : []),
+  );
   /** The last 14 days, newest first. */
   readonly entries = computed(() => {
-    const { baby, entries } = this.copy();
+    const now = new Date();
+    return this.withPending(this.copy().entries).filter((entry) => isRecent(entry, now));
+  });
+  /** The chosen period, newest first. Null as long as it is not known. */
+  readonly period = computed(() => {
+    const chosen = this.chosen();
+    if (!chosen || !this.baby()?.enabled) return null;
+    const known = chosen.onPhone ? this.copy().entries : this.fetched();
+    if (!known) return null;
+    const { dates } = chosen;
+    return { dates, entries: this.withPending(known).filter(isIn(dates)) };
+  });
+  readonly dates = computed(() => this.chosen()?.dates ?? null);
+  /** Why the period could not be fetched. */
+  readonly periodError = this._periodError.asReadonly();
+
+  /** With the unsent changes on top, newest first. */
+  private withPending(entries: Entry[]): Entry[] {
+    const baby = this.baby();
     if (!baby?.enabled) return [];
     const shown = new Map(entries.map((entry) => [entry.id, entry]));
     for (const { id, babyId, entry, changes } of this._pending()) {
@@ -75,9 +112,8 @@ export class BabyStore {
       if (changes.deleted) shown.delete(id);
       else shown.set(id, merge(shown.get(id) ?? entry, changes));
     }
-    const now = new Date();
-    return [...shown.values()].filter((entry) => isRecent(entry, now)).sort(newestFirst);
-  });
+    return [...shown.values()].sort(newestFirst);
+  }
 
   /** Resolves when the copy on this phone has been read. */
   get ready(): Promise<void> {
@@ -98,6 +134,7 @@ export class BabyStore {
       this.asked = opening();
     }
     this.owner = undefined;
+    this.leavePeriod();
     this.copy.set(NOTHING);
     this._pending.set([]);
     this.failures.set(0);
@@ -135,7 +172,7 @@ export class BabyStore {
     const baby = this.baby();
     if (!baby) return;
     const { id } = entry;
-    const waiting = this.waiting(id) ?? { id, babyId: baby.id, entry, create: false, changes: {} };
+    const waiting = this.unsentOf(id) ?? { id, babyId: baby.id, entry, create: false, changes: {} };
     this.put({ ...waiting, changes: { ...waiting.changes, ...changes } });
   }
 
@@ -147,12 +184,61 @@ export class BabyStore {
     this.change(entry, { deleted: false });
   }
 
+  /** An entry as this phone knows it, also outside the chosen period. */
+  known(id: string): Entry | undefined {
+    const entries = [...(this.fetched() ?? []), ...this.copy().entries];
+    return this.withPending(entries).find((entry) => entry.id === id);
+  }
+
+  /** Shows this period from now on; what others change in it follows by itself. */
+  async load(dates: Dates): Promise<void> {
+    const { from } = momentsOf(dates);
+    const onPhone = !!from && Date.parse(from) >= Date.now() - KEPT_MS;
+    this.chosen.set({ dates, onPhone });
+    this.fetched.set(null);
+    await this.fetchPeriod();
+  }
+
+  leavePeriod(): void {
+    this.questions++;
+    this.superseded.next();
+    this.chosen.set(null);
+    this.fetched.set(null);
+    this._periodError.set(null);
+  }
+
+  private async fetchPeriod(): Promise<void> {
+    const question = ++this.questions;
+    this.superseded.next();
+    const chosen = this.chosen();
+    this._periodError.set(null);
+    if (!chosen || chosen.onPhone) return;
+    const confirmations = this.confirmations;
+    try {
+      if (!this.mayAsk()) await this.session.load();
+      const baby = this.baby();
+      if (question !== this.questions || !baby || !this.mayAsk()) return;
+      const { from, to } = momentsOf(chosen.dates);
+      const params = { ...(from && { from }), ...(to && { to }) };
+      const url = `/api/baby/${baby.id}/entries`;
+      const entries = await firstValueFrom(
+        this.http.get<Entry[]>(url, { params }).pipe(takeUntil(this.superseded)),
+      );
+      if (question !== this.questions) return;
+      // This answer may be from before an own change.
+      if (confirmations !== this.confirmations) await this.fetchPeriod();
+      else this.fetched.set(entries);
+    } catch (error) {
+      if (question === this.questions) this._periodError.set(error);
+    }
+  }
+
   /** Resolves when everything so far is on this phone. */
   async saved(): Promise<void> {
     await this.saving;
   }
 
-  private waiting(id: string): Outgoing | undefined {
+  private unsentOf(id: string): Outgoing | undefined {
     return this._pending().find((outgoing) => outgoing.id === id);
   }
 
@@ -246,7 +332,10 @@ export class BabyStore {
       ...this.copy(),
       entries: deleted || !isRecent(entry, new Date()) ? others : [...others, entry],
     });
-    const now = this.waiting(sent.id);
+    this.fetched.update(
+      (all) => all && [...all.filter(({ id }) => id !== entry.id), ...(deleted ? [] : [entry])],
+    );
+    const now = this.unsentOf(sent.id);
     if (!now) return;
     // What changed during the request still has to be sent.
     const changes = sent.create ? now.changes : without(now.changes, sent.changes);
@@ -269,8 +358,12 @@ export class BabyStore {
 
   /** While sending it waits: every own change would otherwise fetch all 14 days again. */
   async refresh(): Promise<void> {
-    if (this.sending) this.outdated = true;
-    else await this.runs.once('baby', () => this.refreshOnce());
+    if (this.sending) {
+      this.outdated = true;
+      return;
+    }
+    if (this.chosen() && this.mayAsk()) void this.fetchPeriod();
+    await this.runs.once('baby', () => this.refreshOnce());
   }
 
   private async refreshOnce(): Promise<void> {
@@ -300,6 +393,10 @@ export class BabyStore {
     this.save(() => this.db.saveBaby(copy));
   }
 }
+
+/** Every answer has a new object; without a difference nothing has to be worked out again. */
+const isSame = (a: Baby | null, b: Baby | null) =>
+  a?.id === b?.id && a?.name === b?.name && a?.enabled === b?.enabled;
 
 function opening(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;

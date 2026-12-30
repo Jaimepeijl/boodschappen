@@ -38,6 +38,7 @@ const MESSAGES: Record<string, string> = {
   QUANTITY_INVALID: 'De hoeveelheid mag hoogstens 50 tekens zijn.',
   BABY_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',
   ENTRY_INVALID: 'Dit kon niet worden opgeslagen. Controleer de tijden.',
+  PERIOD_INVALID: 'Deze periode klopt niet. Kies andere datums.',
   NOTE_INVALID: 'De notitie mag hoogstens 500 tekens zijn.',
 };
 

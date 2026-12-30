@@ -40,11 +40,6 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-
-  [aria-pressed='true'] {
-    border: 2px solid var(--color-moss);
-    background: var(--color-sage-soft);
-  }
 }
 
 .danger {

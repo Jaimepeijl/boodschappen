@@ -11,6 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { isoDate } from '../common/period';
 import { Sheet } from '../common/sheet';
 import { ToastService } from '../common/toast';
 import { Changes, Entry, isRecent } from './baby.models';
@@ -58,7 +59,7 @@ const MAX_AHEAD_MS = 5 * 60_000;
           </label>
         }
         @if (entry().type !== 'NOTITIE') {
-          <div class="kinds" role="group" aria-label="Soort">
+          <div class="choices" role="group" aria-label="Soort">
             @for (kind of kinds; track kind.name) {
               <button
                 type="button"
@@ -104,17 +105,6 @@ const MAX_AHEAD_MS = 5 * 60_000;
       }
     </app-sheet>
   `,
-  styles: `
-    .kinds {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    [aria-pressed='true'] {
-      border: 2px solid var(--color-moss);
-      background: var(--color-sage-soft);
-    }
-  `,
 })
 export class EntryDetails {
   readonly entry = input.required<Entry>();
@@ -122,6 +112,8 @@ export class EntryDetails {
   readonly isNew = input(false);
   /** Starts with the cursor in the note. */
   readonly writing = input(false);
+  /** Otherwise only what the phone keeps: the last 14 days. */
+  readonly anyTime = input(false);
   readonly closed = output();
   private readonly store = inject(BabyStore);
   private readonly toasts = inject(ToastService);
@@ -208,8 +200,7 @@ export class EntryDetails {
     const problem =
       !from || end?.validity.badInput
         ? 'Vul een datum en tijd in.'
-        : from !== startedAt &&
-            !isRecent({ ...this.entry(), startedAt: from, endedAt: null }, new Date())
+        : from !== startedAt && !this.isAllowed(from)
           ? 'Deze tijd is te lang geleden.'
           : to && to < from
             ? 'Het einde ligt voor het begin.'
@@ -223,6 +214,12 @@ export class EntryDetails {
       ...(end && to !== endedAt && { endedAt: to }),
     };
     if (Object.keys(changes).length) this.store.change(this.entry(), changes);
+  }
+
+  /** A half typed year is not a time yet; the server also starts at 2000. */
+  private isAllowed(from: string): boolean {
+    if (this.anyTime()) return from >= '2000-01-02';
+    return isRecent({ ...this.entry(), startedAt: from, endedAt: null }, new Date());
   }
 
   /** The time in a field, or the saved one with its seconds if the field still shows that. */
@@ -253,8 +250,6 @@ export class EntryDetails {
   protected local(time: string | null): string {
     if (!time) return '';
     const date = new Date(time);
-    const two = (value: number) => String(value).padStart(2, '0');
-    const day = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-');
-    return `${day}T${two(date.getHours())}:${two(date.getMinutes())}`;
+    return `${isoDate(date)}T${date.toTimeString().slice(0, 5)}`;
   }
 }

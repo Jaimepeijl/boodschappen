@@ -5,6 +5,30 @@ h1 {
   line-height: 1.2;
 }
 
+// A title that goes back to the page before.
+h1 a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.arrow {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.back {
+  margin: 0 0.5rem 0 2px;
+  transform: rotate(135deg);
+}
+
 h2 {
   margin: 24px 0 8px;
   font-size: 1.125rem;
@@ -137,6 +161,18 @@ input::placeholder {
     height: 24px;
     margin: 0;
     accent-color: var(--color-moss);
+  }
+}
+
+// Buttons of which one is chosen.
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  [aria-pressed='true'] {
+    border: 2px solid var(--color-moss);
+    background: var(--color-sage-soft);
   }
 }
 

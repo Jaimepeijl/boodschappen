@@ -79,7 +79,7 @@ export async function createList(page: Page, name: string, shared = true): Promi
 
 const created: { page: Page; id: string }[] = [];
 
-async function request(page: Page, method: string, path: string, data?: object): Promise<void> {
+export async function request(page: Page, method: string, path: string, data?: object): Promise<void> {
   const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
   await page.context().request.fetch(path, { method, data, headers: { 'X-XSRF-TOKEN': token } });
 }

@@ -5,6 +5,9 @@ const LAST_SCREEN = 'laatste-scherm';
 const STORE = 'supermarkt';
 const DISMISSED_TRIP = 'samen-gesloten';
 const SOMEDAY = 'ooit-open';
+/** Logging out clears all of these. */
+const PERIOD_KEYS = ['baby-periode'] as const;
+export type PeriodKey = (typeof PERIOD_KEYS)[number];
 const INSTALL_OFFER = 'installeren-gesloten';
 export const USER_KEY = 'gebruiker';
 
@@ -43,13 +46,18 @@ export const rememberDismissedTrip = (id: string) => write(DISMISSED_TRIP, id);
 export const isSomedayOpen = () => read(SOMEDAY) === 'ja';
 export const rememberSomedayOpen = (open: boolean) => write(SOMEDAY, open ? 'ja' : null);
 
+/** The period somebody looked at last, for every overview under its own key. */
+export const storedPeriod = (key: PeriodKey) => read(key);
+export const rememberPeriod = (key: PeriodKey, period: string | null) => write(key, period);
+
 /** About this phone, not about the user: logging out does not bring the offer back. */
 export const installOfferClosed = () => read(INSTALL_OFFER) === 'ja';
 export const rememberInstallOfferClosed = () => write(INSTALL_OFFER, 'ja');
 
 /** After logging out the next user starts without the choices of this one. */
 export function forgetChoices(): void {
-  for (const key of [LAST_LIST, LAST_SCREEN, STORE, DISMISSED_TRIP, SOMEDAY]) write(key, null);
+  const keys = [LAST_LIST, LAST_SCREEN, STORE, DISMISSED_TRIP, SOMEDAY, ...PERIOD_KEYS];
+  for (const key of keys) write(key, null);
 }
 
 /** Who used the app last, to open it without a connection. */

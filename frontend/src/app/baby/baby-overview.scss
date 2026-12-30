@@ -1,0 +1,84 @@
+h1 {
+  margin: 0;
+}
+
+[aria-expanded='false'] .arrow {
+  transform: rotate(-45deg);
+}
+
+.averages {
+  margin: 16px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--color-sage-soft);
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+  }
+
+  // Muted text is too light on this background.
+  small {
+    margin: 0;
+    color: inherit;
+  }
+}
+
+.day {
+  margin: 8px 0;
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  h2 button {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    padding: 12px;
+    border: 0;
+    background: var(--color-surface);
+    color: inherit;
+    text-align: left;
+  }
+
+  .totals {
+    font-weight: 400;
+  }
+
+  .rows {
+    margin: 0;
+  }
+}
+
+.notes {
+  margin: 0;
+  padding: 4px 12px 8px;
+  list-style: none;
+  font-size: 0.875rem;
+
+  li {
+    display: flex;
+    gap: 12px;
+    padding: 4px 0;
+  }
+
+  span:first-child {
+    font-weight: 600;
+  }
+
+  .note {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+}
+
+// Room for the message at the bottom.
+:host {
+  display: block;
+  padding-bottom: 72px;
+}
