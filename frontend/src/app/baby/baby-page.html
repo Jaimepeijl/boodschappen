@@ -17,36 +17,54 @@
   }
 
   <section class="record" aria-label="Bijhouden">
-    <div>
-      @for (feeding of feedings; track feeding.detail) {
-        <button
-          type="button"
-          [attr.aria-label]="feeding.full + (feeding.detail === next() ? ', volgende' : '')"
-          (click)="record('VOEDING', feeding.detail)"
-        >
-          {{ feeding.name }}
-          @if (feeding.detail === next()) {
-            <small>volgende</small>
-          }
-        </button>
-      }
+    <div role="group" aria-labelledby="voeding">
+      <h2 id="voeding">Voeding</h2>
+      <div class="buttons">
+        @for (feeding of feedings; track feeding.detail) {
+          <button
+            type="button"
+            [attr.aria-label]="feeding.full + (feeding.detail === next() ? ', volgende' : '')"
+            (click)="record('VOEDING', feeding.detail)"
+          >
+            {{ feeding.name }}
+            @if (feeding.detail === next()) {
+              <small>volgende</small>
+            }
+          </button>
+        }
+      </div>
     </div>
-    <div>
-      @for (nappy of nappies; track nappy.detail) {
-        <button
-          type="button"
-          [attr.aria-label]="nappy.full"
-          (click)="record('LUIER', nappy.detail)"
-        >
-          {{ nappy.name }}
-        </button>
-      }
+    <div role="group" aria-labelledby="luier">
+      <h2 id="luier">Luier</h2>
+      <div class="buttons">
+        @for (nappy of nappies; track nappy.detail) {
+          <button
+            type="button"
+            [attr.aria-label]="nappy.full"
+            (click)="record('LUIER', nappy.detail)"
+          >
+            {{ nappy.name }}
+          </button>
+        }
+      </div>
     </div>
-    <div>
-      <button type="button" class="wide" (click)="sleepOrWake()">
-        {{ sleeping().length ? 'Wakker' : 'Slaapt' }}
-      </button>
-      <button type="button" aria-label="Notitie schrijven" (click)="writeNote()">Notitie</button>
+    <div class="pair">
+      <div class="wide" role="group" aria-labelledby="slaap">
+        <h2 id="slaap">Slaap</h2>
+        <div class="buttons">
+          <button type="button" (click)="sleepOrWake()">
+            {{ sleeping().length ? 'Wakker' : 'Slaapt' }}
+          </button>
+        </div>
+      </div>
+      <div role="group" aria-labelledby="notitie">
+        <h2 id="notitie">Notitie</h2>
+        <div class="buttons">
+          <button type="button" aria-label="Notitie schrijven" (click)="writeNote()">
+            Schrijven
+          </button>
+        </div>
+      </div>
     </div>
   </section>
 

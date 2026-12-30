@@ -169,7 +169,10 @@ describe('Overzicht', () => {
       ],
       '/baby',
     );
-    expect([...app.page.querySelectorAll('h2')].map(plain)).toEqual(['Vandaag', 'Gisteren']);
+    expect([...app.page.querySelectorAll('h2:not(.record h2)')].map(plain)).toEqual([
+      'Vandaag',
+      'Gisteren',
+    ]);
     app.page.querySelector<HTMLElement>('a[href="/baby/overzicht"]')!.click();
     await app.settle();
     await app.settle();

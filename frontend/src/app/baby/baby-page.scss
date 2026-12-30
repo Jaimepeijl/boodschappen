@@ -1,6 +1,7 @@
 :host {
   // Two lines of text fit in every row of buttons, also when the text is large.
   --row: max(56px, 2.25rem + 12px);
+  --heading: 1.25rem;
   display: block;
 }
 
@@ -62,11 +63,30 @@ dd {
   display: grid;
   gap: 8px;
   margin: 16px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--color-blue-soft);
 
-  div {
+  h2 {
+    margin: 0 0 4px;
+    font-size: 0.875rem;
+    line-height: var(--heading);
+  }
+
+  .buttons,
+  .pair {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .pair > * {
+    flex: 1 1 0;
+    min-width: min-content;
+  }
+
+  .pair > .wide {
+    flex-grow: 2;
   }
 
   button {
@@ -76,10 +96,6 @@ dd {
     padding: 4px 8px;
     background: var(--color-surface);
     line-height: 1.2;
-  }
-
-  .wide {
-    flex-grow: 2;
   }
 
   small {
@@ -93,8 +109,8 @@ dd {
 // buttons scroll along instead of covering the page.
 @media (min-height: 40em) {
   :host {
-    // Three rows, the space between them and the space around them.
-    --record: calc(3 * var(--row) + 2 * 8px + 8px + 16px);
+    // Three rows with a heading, the space between them and the space around them.
+    --record: calc(3 * (var(--heading) + 4px + var(--row)) + 2 * 8px + 8px + 16px);
     padding-bottom: var(--record);
   }
 
@@ -105,10 +121,9 @@ dd {
     height: var(--record);
     margin: 0;
     padding: 8px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
-    border-top: 1px solid var(--color-cream);
-    background: var(--color-page);
+    border-radius: 0;
 
-    div {
+    > * {
       width: 100%;
       max-width: 640px;
       margin: 0 auto;

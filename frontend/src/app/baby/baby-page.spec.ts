@@ -142,6 +142,20 @@ describe('Babyscherm', () => {
     expect(summary(app)).toEqual(['Wakker: sinds 14:00']);
   });
 
+  it('zet de knoppen onder een kopje per soort', async () => {
+    const app = await open();
+    const groups = [...app.page.querySelectorAll('.record [role="group"]')].map((group) => [
+      app.page.querySelector(`#${group.getAttribute('aria-labelledby')}`)?.textContent,
+      ...[...group.querySelectorAll('button')].map(plain),
+    ]);
+    expect(groups).toEqual([
+      ['Voeding', 'Links', 'Rechts', 'Fles'],
+      ['Luier', 'Nat', 'Vies', 'Allebei'],
+      ['Slaap', 'Slaapt'],
+      ['Notitie', 'Schrijven'],
+    ]);
+  });
+
   it('zegt welke borst volgende is', async () => {
     const app = await open();
     expect(app.text).not.toContain('volgende');
@@ -227,7 +241,7 @@ describe('Babyscherm', () => {
       anEntry('b', { startedAt: at('2027-01-09T23:00'), note: 'Beetje rood' }),
       anEntry('c', { startedAt: at('2027-01-05T10:00'), detail: 'ALLEBEI' }),
     ]);
-    expect([...app.page.querySelectorAll('h2')].map((h) => h.textContent)).toEqual([
+    expect([...app.page.querySelectorAll('h2:not(.record h2)')].map((h) => h.textContent)).toEqual([
       'Vandaag',
       'Gisteren',
     ]);
