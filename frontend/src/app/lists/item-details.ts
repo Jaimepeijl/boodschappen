@@ -16,7 +16,7 @@ import { ICONS } from '../catalog/icons';
 import { errorMessage } from '../common/errors';
 import { ProductIcon } from '../common/product-icon';
 import { Sheet } from '../common/sheet';
-import { Item, Section, ShoppingList } from './list.models';
+import { Item, MAX_AMOUNT, Section, ShoppingList, splitAmount } from './list.models';
 import { ListStore } from './list.store';
 
 type View = 'details' | 'category' | 'icon' | 'new-category';
@@ -36,6 +36,7 @@ export class ItemDetails {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  protected readonly max = MAX_AMOUNT;
   protected readonly view = signal<View>('details');
   protected readonly error = signal('');
   protected readonly saving = signal(false);
@@ -75,6 +76,13 @@ export class ItemDetails {
 
   private chosenShop(): string | undefined {
     return this.scope() === 'store' ? this.shop()?.id : undefined;
+  }
+
+  /** The field shows the text that is left, also when that was empty already. */
+  protected chooseQuantity(field: HTMLInputElement): void {
+    const fields = splitAmount(field.value);
+    field.value = fields.quantity;
+    this.store.change(this.item(), fields);
   }
 
   protected chooseSection(section: Section): void {

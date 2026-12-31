@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { add, createList, expectGoodPage, join, login, newLink, openSettings, PASSWORD, test, unique, waitForServiceWorker } from './helpers';
+import { add, createList, expectGoodPage, invite, join, login, newLink, openSettings, PASSWORD, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
 
@@ -129,4 +129,61 @@ test('vraagt zonder verbinding niet om opnieuw in te loggen', async ({ page, con
   await context.setOffline(false);
   await expect(page.getByTestId('status')).toHaveText('', { timeout: 20_000 });
   await expect(page.getByRole('heading', { name: 'Nieuwe lijst' })).toBeVisible();
+});
+
+test('een aantal kies je met de knoppen en staat duidelijk op de lijst', async ({ page, browser }) => {
+  await login(page);
+  const id = await createList(page, unique('Aantal'));
+  await add(page, 'Appels');
+  await page.getByRole('button', { name: 'Details van Appels' }).tap();
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('button', { name: '+10', exact: true }).tap();
+  await panel.getByRole('button', { name: '+1', exact: true }).tap();
+  await expect(panel.getByText('×12')).toBeVisible();
+  await expectGoodPage(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Hoeveelheid van Appels: ×12' })).toHaveText('×12');
+
+  await page.getByRole('button', { name: 'Hoeveelheid van Appels' }).tap();
+  await panel.getByLabel('Hoeveelheid').fill('1 zak + 500 kg');
+  await panel.getByLabel('Notitie').tap();
+  await page.keyboard.press('Escape');
+  const amount = page.getByRole('button', { name: 'Hoeveelheid van Appels: 12 × 1 zak + 500 kg' });
+  for (const view of ['Kaarten', 'Lijst']) {
+    await page.getByRole('button', { name: view, exact: true }).tap();
+    await expect(amount).toBeVisible();
+    await expectGoodPage(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    const [one, more] = [await amount.boundingBox(), await page.getByRole('button', { name: 'Details van Appels' }).boundingBox()];
+    expect(one!.x + one!.width <= more!.x || one!.y >= more!.y + more!.height).toBe(true);
+    const check = await page.getByRole('button', { name: /^Appels, .* afvinken$/ }).boundingBox();
+    // Side by side or below each other, always with room between: a tap beside it would check off.
+    expect(Math.max(one!.x - (check!.x + check!.width), one!.y - (check!.y + check!.height))).toBeGreaterThanOrEqual(7.5);
+    // The amount never squeezes the name into a column of letters.
+    expect((await page.getByTestId('open').locator('.name').boundingBox())!.height).toBeLessThan(40);
+    await page.screenshot({ path: `test-results/aantal-${view}-${test.info().project.name}.png` });
+  }
+  await expect(page.getByRole('button', { name: /^Appels, .* afvinken$/ })).toBeVisible();
+
+  const other = await invite(page, browser, unique('anna'));
+  await other.goto(`/lijsten/${id}`);
+  await expect(other.getByRole('button', { name: 'Hoeveelheid van Appels: 12 × 1 zak + 500 kg' })).toBeVisible();
+});
+
+test('een aantal past ook met heel grote tekst', async ({ page, context }, info) => {
+  test.skip(info.project.name === 'iphone', 'Alleen Chrome kan de tekst hier vergroten');
+  await login(page);
+  await createList(page, unique('Groot'));
+  await add(page, 'Aardappels');
+  await (await context.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await page.getByRole('button', { name: 'Details van Aardappels' }).tap();
+  for (const more of ['+10', '+1']) await page.getByRole('button', { name: more, exact: true }).tap();
+  await expectGoodPage(page);
+  await page.getByRole('textbox', { name: 'Hoeveelheid' }).fill('500 kg');
+  await page.getByLabel('Notitie').press('Escape');
+  await expect(page.getByRole('button', { name: 'Hoeveelheid van Aardappels: 12 × 500 kg' })).toBeVisible();
+  for (const view of ['Kaarten', 'Lijst']) {
+    await page.getByRole('button', { name: view, exact: true }).tap();
+    await expectGoodPage(page);
+  }
 });

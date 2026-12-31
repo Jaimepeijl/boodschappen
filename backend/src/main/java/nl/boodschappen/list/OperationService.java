@@ -36,6 +36,8 @@ class OperationService {
 
 	private static final int MAX_QUANTITY = 50;
 
+	private static final int MAX_AMOUNT = 999;
+
 	private static final String GROCERIES = "BOODSCHAPPEN";
 
 	private final JdbcClient jdbc;
@@ -112,6 +114,7 @@ class OperationService {
 	private UUID add(LockedList list, Operation operation, CurrentUser user, long revision) {
 		String name = name(operation.name());
 		String quantity = quantity(operation.quantity());
+		int amount = amount(operation.amount(), 1);
 		String note = note(operation.note());
 		if (operation.roundId() == null) {
 			throw ApiException.badRequest("OPERATION_INVALID");
@@ -120,8 +123,8 @@ class OperationService {
 		Item existing = items.findByName(list.id(), name).orElse(null);
 		if (existing == null) {
 			Choice look = remembered(list, name);
-			Item item = new Item(operation.itemId(), name, quantity, note, Status.OPEN, operation.roundId(), time(operation.at()), null, section,
-					look.category(), look.icon());
+			Item item = new Item(operation.itemId(), name, quantity, amount, note, Status.OPEN, operation.roundId(), time(operation.at()), null,
+					section, look.category(), look.icon());
 			if (!items.insert(list.id(), item, user.id(), revision)) {
 				throw ApiException.conflict("ITEM_ID_IN_USE");
 			}
@@ -129,12 +132,13 @@ class OperationService {
 		}
 		Item updated;
 		if (existing.status() == Status.OPEN) {
-			updated = new Item(existing.id(), existing.name(), combine(existing.quantity(), quantity), note == null ? existing.note() : note,
-					Status.OPEN, existing.roundId(), existing.addedAt(), null, section == Section.NU ? section : existing.section(),
+			updated = new Item(existing.id(), existing.name(), combine(existing.quantity(), quantity), Math.max(existing.amount(), amount),
+					note == null ? existing.note() : note, Status.OPEN, existing.roundId(), existing.addedAt(), null,
+					section == Section.NU ? section : existing.section(),
 					existing.category(), existing.icon());
 		}
 		else {
-			updated = new Item(existing.id(), existing.name(), quantity, note == null ? existing.note() : note, Status.OPEN,
+			updated = new Item(existing.id(), existing.name(), quantity, amount, note == null ? existing.note() : note, Status.OPEN,
 					operation.roundId(), time(operation.at()), null, section, existing.category(), existing.icon());
 			items.updateAddedBy(existing.id(), user.id());
 		}
@@ -159,7 +163,8 @@ class OperationService {
 				Choice look = forOneStore ? current : operation.applyTo(current);
 				Item changed = new Item(item.id(), name,
 						operation.quantity() == null ? item.quantity() : quantity(operation.quantity()),
-						operation.note() == null ? item.note() : note(operation.note()), item.status(), item.roundId(), item.addedAt(),
+						amount(operation.amount(), item.amount()), operation.note() == null ? item.note() : note(operation.note()),
+						item.status(), item.roundId(), item.addedAt(),
 						item.boughtAt(), operation.section() == null ? item.section() : operation.section(), look.category(), look.icon());
 				freeName(list.id(), changed, revision);
 				items.update(changed, false, revision);
@@ -255,6 +260,17 @@ class OperationService {
 		return Text.optional(raw, MAX_QUANTITY, "QUANTITY_INVALID");
 	}
 
+	/** Phones with an older version do not mention the number. */
+	private static int amount(Integer raw, int otherwise) {
+		if (raw == null) {
+			return otherwise;
+		}
+		if (raw < 1 || raw > MAX_AMOUNT) {
+			throw ApiException.badRequest("AMOUNT_INVALID");
+		}
+		return raw;
+	}
+
 	private static String note(String raw) {
 		return Text.optional(raw, 500, "NOTE_INVALID");
 	}
@@ -269,8 +285,8 @@ class OperationService {
 	 * In WIJZIGEN a missing field stays as it is, and an empty text clears it. AFVINKEN sends the category as shown.
 	 * The store is where someone is shopping, or the only one for which a category or icon is chosen.
 	 */
-	record Operation(UUID id, Type type, UUID itemId, UUID roundId, String name, String quantity, String note, Instant at,
-			Section section, String category, String icon, String categoryName, UUID storeId) {
+	record Operation(UUID id, Type type, UUID itemId, UUID roundId, String name, String quantity, Integer amount, String note,
+			Instant at, Section section, String category, String icon, String categoryName, UUID storeId) {
 
 		boolean choosesLook() {
 			return type == Type.WIJZIGEN && (category != null || icon != null);

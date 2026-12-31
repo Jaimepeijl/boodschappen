@@ -15,7 +15,7 @@ import { Bars } from '../common/bars';
 import { Keyboard } from '../common/keyboard';
 import { LocalDb, Stored } from '../common/local-db';
 import { ChangeQueue } from './change-queue';
-import { Item, ShoppingList } from './list.models';
+import { amountText, Item, ShoppingList, splitAmount } from './list.models';
 import { ListStore } from './list.store';
 
 const url = () => TestBed.inject(Router).url;
@@ -285,6 +285,188 @@ describe('Weergave', () => {
   });
 });
 
+describe('Aantal', () => {
+  const amountOf = (app: TestApp, name: string) =>
+    [...app.page.querySelectorAll('button.amount')]
+      .find((one) => one.getAttribute('aria-label')?.startsWith(`Hoeveelheid van ${name}: `))
+      ?.textContent?.trim();
+  const number = (app: TestApp) => app.page.querySelector('dialog output')?.textContent?.trim();
+  const apples = (change: Partial<Item> = {}) => item('a', 'Appels', change);
+  const later = (revision: number, change: Partial<Item>) => ({ revision, item: apples(change) });
+  const fill = async (app: TestApp, value: string) => {
+    const field = app.input('quantity');
+    field.value = value;
+    field.dispatchEvent(new Event('change'));
+    await app.settle();
+  };
+
+  it.each<[Partial<Item>, string]>([
+    [{}, ''],
+    [{ amount: 12 }, '×12'],
+    [{ quantity: '500 kg' }, '500 kg'],
+    [{ amount: 2, quantity: '500 kg' }, '2 × 500 kg'],
+  ])('schrijft %j als "%s"', (change, text) => expect(amountText(apples(change))).toBe(text));
+
+  it.each([
+    ['1', 1],
+    ['12', 12],
+    [' 999 ', 999],
+  ])('leest "%s" als aantal', (text, amount) =>
+    expect(splitAmount(text)).toEqual({ amount, quantity: '' }),
+  );
+
+  it.each(['', '0', '012', '1000', '1,5', '2 pakken', '2 x 500 g', '½'])(
+    'laat "%s" staan als tekst',
+    (quantity) => expect(splitAmount(quantity)).toEqual({ quantity }),
+  );
+
+  it('telt met de knoppen in de details', async () => {
+    const app = await openList(list([apples()]));
+    expect(amountOf(app, 'Appels')).toBeUndefined();
+    await app.click('Details van Appels');
+    expect(number(app)).toBe('×1');
+    expect(app.button('−1').disabled).toBe(true);
+    let revision = 1;
+    for (const [button, amount] of [
+      ['+1', 2],
+      ['+10', 12],
+      ['−1', 11],
+    ] as const) {
+      await app.click(button);
+      expect(number(app)).toBe(`×${amount}`);
+      const sent = await app.answer('POST', OPERATIONS, later(++revision, { amount }));
+      expect(sent).toMatchObject({ type: 'WIJZIGEN', itemId: 'a', amount });
+      expect(sent).not.toHaveProperty('quantity');
+    }
+    expect(amountOf(app, 'Appels')).toBe('×11');
+  });
+
+  it('telt snelle tikken allemaal mee, ook voor de server antwoordt', async () => {
+    const app = await openList(list([apples()]));
+    await app.click('Details van Appels');
+    const more = app.button('+1');
+    for (let i = 0; i < 5; i++) more.click();
+    await app.settle();
+    expect(number(app)).toBe('×6');
+    expect(amountOf(app, 'Appels')).toBe('×6');
+    for (let amount = 2; amount <= 6; amount++) {
+      const sent = await app.answer('POST', OPERATIONS, later(amount, { amount }));
+      expect(sent).toMatchObject({ amount });
+      expect(number(app)).toBe('×6');
+    }
+    expect(TestBed.inject(ChangeQueue).unsent()).toBe(0);
+  });
+
+  it('bewaart tikken zonder verbinding', async () => {
+    await openList(list([apples()]));
+    let app = await reopenOffline();
+    await app.click('Details van Appels');
+    await app.click('+10');
+    await app.click('+1');
+    app = await reopenOffline();
+    expect(amountOf(app, 'Appels')).toBe('×12');
+  });
+
+  it('stopt bij 1 en 999', async () => {
+    const app = await openList(list([apples({ amount: 995 })]));
+    await app.click('Details van Appels');
+    await app.click('+10');
+    expect(number(app)).toBe('×999');
+    expect(app.button('+1').disabled).toBe(true);
+    expect(app.button('+10').disabled).toBe(true);
+    expect(app.button('−1').disabled).toBe(false);
+  });
+
+  it('houdt aantal en hoeveelheid naast elkaar', async () => {
+    const app = await openList(list([apples({ quantity: '500 kg' })]));
+    expect(amountOf(app, 'Appels')).toBe('500 kg');
+    await app.click('Details van Appels');
+    await app.click('+1');
+    expect(amountOf(app, 'Appels')).toBe('2 × 500 kg');
+    expect(app.input('quantity').value).toBe('500 kg');
+  });
+
+  it('maakt van een getal in het veld het aantal', async () => {
+    const app = await openList(list([apples()]));
+    await app.click('Details van Appels');
+    await fill(app, '12');
+    expect(app.input('quantity').value).toBe('');
+    expect(number(app)).toBe('×12');
+    expect(await app.answer('POST', OPERATIONS, later(2, { amount: 12 }))).toMatchObject({
+      amount: 12,
+      quantity: '',
+    });
+  });
+
+  it('begrijpt een getal bij het toevoegen', async () => {
+    const app = await openList(list([]));
+    await app.submit({ name: '12 appels' });
+    expect(amountOf(app, 'appels')).toBe('×12');
+    const sent = await app.answer('POST', OPERATIONS, later(2, { amount: 12 }));
+    expect(sent).toMatchObject({ name: 'appels', amount: 12 });
+    await app.submit({ name: '2 pakken melk' });
+    const milk = item('m', 'melk', { quantity: '2 pakken' });
+    const text = await app.answer('POST', OPERATIONS, { revision: 3, item: milk });
+    expect(text).toMatchObject({ name: 'melk', quantity: '2 pakken' });
+    expect(text).not.toHaveProperty('amount');
+    await type(app, 'name', '3 karnem');
+    await app.click('Karnemelk');
+    expect(amountOf(app, 'Karnemelk')).toBe('×3');
+  });
+
+  it('houdt bij opnieuw toevoegen het hoogste aantal', async () => {
+    const app = await openList(list([apples({ amount: 3 })]));
+    for (const [typed, shown] of [
+      ['appels', '×3'],
+      ['2 appels', '×3'],
+      ['5 appels', '×5'],
+    ]) {
+      await app.submit({ name: typed });
+      expect(amountOf(app, 'Appels')).toBe(shown);
+    }
+  });
+
+  it('begint weer bij 1 als iets opnieuw nodig is', async () => {
+    const boughtAt = '2027-01-01T11:00:00Z';
+    const app = await openList(list([apples({ amount: 12, status: 'GEKOCHT', boughtAt })]));
+    await app.submit({ name: 'appels' });
+    expect(open(app)).toEqual(['Appels']);
+    expect(amountOf(app, 'Appels')).toBeUndefined();
+  });
+
+  it('opent met het aantal de details en vinkt niet af', async () => {
+    const app = await openList(list([apples({ amount: 12 })]));
+    for (const view of ['Lijst', 'Kaarten']) {
+      await app.click(view);
+      await app.click('Hoeveelheid van Appels: ×12');
+      expect(app.page.querySelector('dialog')).not.toBeNull();
+      expect(open(app)).toEqual(['Appels']);
+      app.http.expectNone(OPERATIONS);
+      app.page.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+      app.page.querySelector('dialog')!.dispatchEvent(new Event('close'));
+      await app.settle();
+    }
+  });
+
+  it('is alleen tekst als je alleen mag bekijken', async () => {
+    const app = await openList(list([apples({ amount: 12 })], { role: 'BEKIJKEN' }), GUEST);
+    expect(app.page.querySelector('button.amount')).toBeNull();
+    expect(plain(app.page.querySelector('[data-testid="open"] li')!)).toContain('×12');
+  });
+
+  it('kent geen aantal in een lijst van een oudere versie', async () => {
+    const { amount, ...old } = apples();
+    expect(amount).toBe(1);
+    const app = await openList(list([old as Item]));
+    const again = await reopenOffline();
+    expect(app.text).not.toContain('undefined');
+    expect(amountOf(again, 'Appels')).toBeUndefined();
+    await again.click('Details van Appels');
+    await again.click('+1');
+    expect(amountOf(again, 'Appels')).toBe('×2');
+  });
+});
+
 describe('Menu inklappen', () => {
   const hidden = () => TestBed.inject(Bars).hidden();
   const milk = item('a', 'Melk');
@@ -461,7 +643,7 @@ describe('Lijst', () => {
   });
 
   describe('vasthouden', () => {
-    const touch = (app: TestApp, type: string, x = 50) => {
+    const touch = (app: TestApp, type: string, x = 50, button = 'Melk afvinken') => {
       const event = new MouseEvent(type, {
         bubbles: true,
         cancelable: true,
@@ -469,7 +651,7 @@ describe('Lijst', () => {
         clientY: 50,
       });
       Object.assign(event, { pointerType: 'touch' });
-      app.button('Melk afvinken').dispatchEvent(event);
+      app.button(button).dispatchEvent(event);
       return event;
     };
     const wait = async (app: TestApp) => {
@@ -485,6 +667,17 @@ describe('Lijst', () => {
       expect(app.page.querySelector('dialog')).not.toBeNull();
       touch(app, 'pointerup');
       expect(touch(app, 'touchend').defaultPrevented).toBe(true);
+    });
+
+    it('werkt ook op de hoeveelheid', async () => {
+      const app = await openList(list([item('a', 'Melk', { amount: 12 })]));
+      const amount = 'Hoeveelheid van Melk: ×12';
+      touch(app, 'pointerdown', 50, amount);
+      await wait(app);
+      expect(app.page.querySelector('dialog')).not.toBeNull();
+      touch(app, 'pointerup', 50, amount);
+      expect(touch(app, 'touchend', 50, amount).defaultPrevented).toBe(true);
+      expect(open(app)).toEqual(['Melk']);
     });
 
     it('doet niets bij een tik of bij scrollen', async () => {
@@ -593,7 +786,7 @@ describe('Lijst', () => {
     await app.submit({ name: 'Melk' });
     await app.click('Details van Melk');
     const quantity = app.input('quantity');
-    quantity.value = '2';
+    quantity.value = '2 pakken';
     await app.answer('POST', OPERATIONS, { revision: 2, item: item('oud', 'Melk') });
     expect(app.input('quantity')).toBe(quantity);
     quantity.dispatchEvent(new Event('change'));
@@ -601,12 +794,12 @@ describe('Lijst', () => {
     expect(
       await app.answer('POST', OPERATIONS, {
         revision: 3,
-        item: item('oud', 'Melk', { quantity: '2' }),
+        item: item('oud', 'Melk', { quantity: '2 pakken' }),
       }),
     ).toMatchObject({
       type: 'WIJZIGEN',
       itemId: 'oud',
-      quantity: '2',
+      quantity: '2 pakken',
     });
   });
 
@@ -859,7 +1052,8 @@ describe('Zonder verbinding', () => {
     const app = await openList(list([item('a', 'Melk', { quantity: '1 pak' })]));
     await app.submit({ name: '2 flessen melk' });
     await app.answer('POST', OPERATIONS, null, 0);
-    const row = () => app.page.querySelector('[data-testid="open"] li small')?.textContent;
+    const row = () =>
+      app.page.querySelector('[data-testid="open"] li .amount')?.textContent?.trim();
     expect(row()).toBe('1 pak + 2 flessen');
     await app.submit({ name: '2 flessen melk' });
     expect(row()).toBe('1 pak + 2 flessen');
@@ -869,7 +1063,7 @@ describe('Zonder verbinding', () => {
     const app = await openList(list([melk, brood]));
     await app.click('Details van Melk');
     const quantity = app.input('quantity');
-    quantity.value = '2';
+    quantity.value = '2 pakken';
     quantity.dispatchEvent(new Event('change'));
     await app.settle();
     expect(app.text).not.toContain('nog niet verstuurd');
@@ -929,16 +1123,20 @@ describe('Bijwerken', () => {
     const app = await openList(list([item('a', 'Melk')]));
     await app.click('Details van Melk');
     const quantity = app.input('quantity');
-    quantity.value = '2';
+    quantity.value = '2 pakken';
     quantity.dispatchEvent(new Event('change'));
     await app.settle();
     void TestBed.inject(ListStore).refresh('7');
     await app.settle();
-    const bought = { quantity: '2', status: 'GEKOCHT', boughtAt: '2027-01-01T11:00:00Z' } as const;
+    const bought = {
+      quantity: '2 pakken',
+      status: 'GEKOCHT',
+      boughtAt: '2027-01-01T11:00:00Z',
+    } as const;
     await app.answer('GET', '/api/lists/7', list([item('a', 'Melk', bought)], { revision: 3 }));
     await app.answer('POST', OPERATIONS, {
       revision: 2,
-      item: item('a', 'Melk', { quantity: '2' }),
+      item: item('a', 'Melk', { quantity: '2 pakken' }),
       deleted: false,
     });
     expect(open(app)).toEqual([]);

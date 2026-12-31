@@ -3,6 +3,7 @@ import { Row } from '../catalog/catalog.store';
 import { Icon } from '../common/icon';
 import { ProductIcon } from '../common/product-icon';
 import { NgTemplateOutlet } from '@angular/common';
+import { amountText } from './list.models';
 import { ListStore } from './list.store';
 
 const HOLD_MS = 500;
@@ -34,6 +35,22 @@ const MAX_MOVE_PX = 10;
         }
         <ng-container [ngTemplateOutlet]="text" />
       </button>
+      @if (amount(); as amount) {
+        <button
+          type="button"
+          class="amount"
+          [attr.aria-label]="'Hoeveelheid van ' + item.name + ': ' + amount"
+          (click)="details.emit(item.id)"
+          (contextmenu)="$event.preventDefault(); details.emit(item.id)"
+          (pointerdown)="press($event)"
+          (pointermove)="moved($event)"
+          (pointerup)="release()"
+          (pointercancel)="release()"
+          (touchend)="lift($event)"
+        >
+          {{ amount }}
+        </button>
+      }
       <button
         type="button"
         class="icon-button"
@@ -52,12 +69,10 @@ const MAX_MOVE_PX = 10;
       <span class="text">
         <span class="name">{{ item.name }}</span>&ngsp;
         @if (card() && store.waiting().has(item.id)) {
-          <span class="line">
-            <small>{{ item.quantity }}</small>
-            <ng-container [ngTemplateOutlet]="waiting" />
-          </span>
-        } @else if (item.quantity) {
-          <small>{{ item.quantity }}</small>
+          <ng-container [ngTemplateOutlet]="waiting" />
+        }
+        @if (!canEdit() && amount()) {
+          <span class="amount">{{ amount() }}</span>
         }
         @if (item.note) {
           &ngsp;<small class="note">{{ item.note }}</small>
@@ -81,10 +96,11 @@ export class ItemRow {
   readonly card = input(false);
   readonly details = output<string>();
   protected readonly store = inject(ListStore);
+  protected readonly amount = computed(() => amountText(this.row().item));
   /** Everything that is visible, also for screen readers. */
   protected readonly spoken = computed(() => {
-    const { name, quantity, note } = this.row().item;
-    return [name, quantity, note].filter(Boolean).join(', ');
+    const { name, note } = this.row().item;
+    return [name, this.amount(), note].filter(Boolean).join(', ');
   });
   private timer?: ReturnType<typeof setTimeout>;
   private start = { x: 0, y: 0 };

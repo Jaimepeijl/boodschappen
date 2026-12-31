@@ -33,7 +33,10 @@ export interface ShoppingList {
 export interface Item {
   id: string;
   name: string;
+  /** Free text, such as "500 kg". The app never calculates with it. */
   quantity: string | null;
+  /** How many: 2 with "500 kg" is two packs of 500 kg. */
+  amount: number;
   note: string | null;
   status: 'OPEN' | 'GEKOCHT';
   /** Changes each time the item is put on the list again. */
@@ -48,7 +51,10 @@ export interface Item {
 
 /** An empty text clears a field. */
 export type ItemFields = Partial<
-  Record<'name' | 'quantity' | 'note' | 'category' | 'icon', string> & { section: Section }
+  Record<'name' | 'quantity' | 'note' | 'category' | 'icon', string> & {
+    section: Section;
+    amount: number;
+  }
 >;
 
 export interface Operation extends ItemFields {
@@ -96,6 +102,7 @@ export const complete = (list: ShoppingList): ShoppingList => ({
   categoryOrder: list.categoryOrder ?? [],
   items: list.items.map((item) => ({
     ...item,
+    amount: item.amount ?? 1,
     section: item.section ?? 'NU',
     category: item.category ?? null,
     icon: item.icon ?? null,
@@ -103,6 +110,19 @@ export const complete = (list: ShoppingList): ShoppingList => ({
 });
 
 const MAX_QUANTITY = 50;
+export const MAX_AMOUNT = 999;
+
+/** As shown on the list. Empty for one, without a text. */
+export function amountText({ amount, quantity }: Item): string {
+  if (!quantity) return amount > 1 ? `×${amount}` : '';
+  return amount > 1 ? `${amount} × ${quantity}` : quantity;
+}
+
+/** Only a number is how many; any other text stays as it is. */
+export function splitAmount(quantity: string): { amount?: number; quantity: string } {
+  const text = quantity.trim();
+  return /^[1-9]\d{0,2}$/.test(text) ? { amount: Number(text), quantity: '' } : { quantity: text };
+}
 
 /** The same rule as on the server: whoever wants another quantity still sees both. */
 function combine(current: string | null, added: string | null): string | null {
@@ -122,6 +142,7 @@ export function applyOperation(items: Item[], operation: Operation, deleted?: It
         id: operation.itemId,
         name: operation.name!,
         quantity: operation.quantity || null,
+        amount: operation.amount ?? 1,
         note: operation.note || null,
         status: 'OPEN',
         roundId: operation.roundId!,
@@ -142,6 +163,7 @@ export function applyOperation(items: Item[], operation: Operation, deleted?: It
           : {
               ...existing,
               quantity: combine(existing.quantity, added.quantity),
+              amount: Math.max(existing.amount, added.amount),
               note: added.note ?? note,
               section: added.section === 'NU' ? added.section : existing.section,
             };
@@ -159,6 +181,7 @@ export function applyOperation(items: Item[], operation: Operation, deleted?: It
         name: operation.name ?? item.name,
         section: operation.section ?? item.section,
         quantity: operation.quantity === undefined ? item.quantity : operation.quantity || null,
+        amount: operation.amount ?? item.amount,
         note: operation.note === undefined ? item.note : operation.note || null,
       }));
     case 'AFVINKEN':

@@ -24,8 +24,10 @@ const shown = (page: Page) =>
     const texts = (selector: string) =>
       [...document.querySelectorAll(selector)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
     const rows = (selector: string) =>
-      [...document.querySelectorAll(selector)].map((row) => [...row.children].map((e) => e.textContent!.trim()).join(' '));
-    return { open: rows('[data-testid="open"] .text').sort(), someday: rows('.someday .text').sort(), bought: texts('.bought .name') };
+      [...document.querySelectorAll(selector)].map((row) =>
+        ['.name', '.amount', '.note'].flatMap((part) => row.querySelector(part)?.textContent!.trim() ?? []).join(' '),
+      );
+    return { open: rows('[data-testid="open"] li').sort(), someday: rows('.someday li:has(.name)').sort(), bought: texts('.bought .name') };
   });
 
 /** Headings, products and icons from top to bottom. */

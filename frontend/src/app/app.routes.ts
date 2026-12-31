@@ -57,6 +57,13 @@ export const routes: Routes = [
     title: 'Boodschappentochten · WaterPeijl',
   },
   {
+    path: 'winkelen/statistieken',
+    loadComponent: () => import('./statistics/statistics-page').then((file) => file.StatisticsPage),
+    canActivate: [authGuard],
+    data: { topic: 'winkelen' } satisfies PageData,
+    title: 'Statistieken · WaterPeijl',
+  },
+  {
     path: 'categorieen',
     component: CategoriesPage,
     canActivate: [authGuard],

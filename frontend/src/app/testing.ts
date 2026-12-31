@@ -48,6 +48,7 @@ export const anItem = (id: string, name: string, change: Partial<Item> = {}): It
   id,
   name,
   quantity: null,
+  amount: 1,
   note: null,
   status: 'OPEN',
   roundId: `r-${id}`,

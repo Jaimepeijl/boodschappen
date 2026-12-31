@@ -319,6 +319,98 @@ class OperationTest extends ApiTest {
 			.containsExactly("Koeling", null);
 	}
 
+	@Test
+	void anItemStartsAtOne() {
+		assertThat(amount(send(jaime, list, addition("Melk")))).isEqualTo(1);
+	}
+
+	@Test
+	void numberAndTextGoTogether() {
+		var potatoes = addition("Aardappels", "amount", 2, "quantity", "500 kg");
+		String item = (String) potatoes.get("itemId");
+		assertThat(amount(send(jaime, list, potatoes))).isEqualTo(2);
+		assertThat(items().get(0).path("quantity").asString()).isEqualTo("500 kg");
+		send(jaime, list, operation("WIJZIGEN", item, "amount", 13));
+		assertThat(items().get(0).path("amount").asInt()).isEqualTo(13);
+		assertThat(items().get(0).path("quantity").asString()).isEqualTo("500 kg");
+		send(jaime, list, operation("WIJZIGEN", item, "quantity", ""));
+		assertThat(items().get(0).path("amount").asInt()).isEqualTo(13);
+		assertThat(items().get(0).path("quantity").isNull()).isTrue();
+	}
+
+	/** Phones with an older version do not know the number. */
+	@Test
+	void aChangeWithoutAmountKeepsIt() {
+		var milk = addition("Melk", "amount", 12);
+		send(jaime, list, milk);
+		assertThat(amount(send(anna, list, operation("WIJZIGEN", (String) milk.get("itemId"), "note", "Bio")))).isEqualTo(12);
+	}
+
+	@Test
+	void addingAgainKeepsTheHighest() {
+		send(jaime, list, addition("Melk", "amount", 3));
+		assertThat(amount(send(anna, list, addition("melk")))).isEqualTo(3);
+		assertThat(amount(send(anna, list, addition("melk", "amount", 2)))).isEqualTo(3);
+		assertThat(amount(send(anna, list, addition("melk", "amount", 5)))).isEqualTo(5);
+	}
+
+	@Test
+	void neededAgainStartsAtOne() {
+		var milk = addition("Melk", "amount", 12);
+		send(jaime, list, milk);
+		check(jaime, milk);
+		assertThat(amount(send(anna, list, addition("melk")))).isEqualTo(1);
+	}
+
+	@Test
+	void undoingKeepsTheNumber() {
+		var milk = addition("Melk", "amount", 12);
+		send(jaime, list, milk);
+		check(jaime, milk);
+		assertThat(amount(undo(milk))).isEqualTo(12);
+	}
+
+	@Test
+	void aPurchaseKeepsItsNumber() {
+		var milk = addition("Melk", "amount", 12);
+		send(jaime, list, milk);
+		check(jaime, milk);
+		send(jaime, list, operation("WIJZIGEN", (String) milk.get("itemId"), "amount", 3));
+		assertThat(jdbc.sql("select amount from purchase").query(Integer.class).list()).containsExactly(12);
+	}
+
+	@Test
+	void checkingOffAgainStoresTheNewNumber() {
+		var milk = addition("Melk", "amount", 12);
+		send(jaime, list, milk);
+		check(jaime, milk);
+		undo(milk);
+		send(jaime, list, operation("WIJZIGEN", (String) milk.get("itemId"), "amount", 3));
+		check(jaime, milk);
+		assertThat(jdbc.sql("select amount from purchase").query(Integer.class).list()).containsExactly(3);
+	}
+
+	@Test
+	void refusesOtherNumbers() {
+		var milk = addition("Melk", "amount", 999);
+		send(jaime, list, milk);
+		for (int wrong : List.of(0, -1, 1000)) {
+			assertThat(send(jaime, list, addition("Brood", "amount", wrong)).text("code")).isEqualTo("AMOUNT_INVALID");
+			assertThat(send(jaime, list, operation("WIJZIGEN", (String) milk.get("itemId"), "amount", wrong)).text("code"))
+				.isEqualTo("AMOUNT_INVALID");
+		}
+		assertThat(items().size()).isEqualTo(1);
+		assertThat(items().get(0).path("amount").asInt()).isEqualTo(999);
+	}
+
+	private Api.Response undo(Map<String, Object> added) {
+		return send(jaime, list, operation("TERUGZETTEN", (String) added.get("itemId"), "roundId", added.get("roundId")));
+	}
+
+	private static int amount(Api.Response response) {
+		return response.body().path("item").path("amount").asInt();
+	}
+
 	private Api.Response check(Api api, Map<String, Object> added) {
 		return send(api, list, operation("AFVINKEN", (String) added.get("itemId"), "roundId", added.get("roundId")));
 	}

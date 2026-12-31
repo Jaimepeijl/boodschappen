@@ -46,6 +46,21 @@ small {
   margin-left: 4px;
 }
 
+.amount {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+button.amount {
+  flex: 0 1 auto;
+  user-select: none;
+  -webkit-touch-callout: none;
+  min-width: 48px;
+  padding: 4px 10px;
+  border-color: var(--color-moss);
+  background: var(--color-sage-soft);
+}
+
 .note {
   display: block;
   margin-left: 0;
@@ -53,13 +68,38 @@ small {
 
 // The field and bar at the bottom would cover what gets the focus.
 .item,
+button.amount,
 .icon-button {
   scroll-margin-bottom: 144px;
+}
+
+:host(:not(.card, .view-only)) {
+  position: relative;
+  flex-wrap: wrap;
+  // The dots keep their corner when the amount goes to a line of its own.
+  padding-right: 56px;
+
+  .item {
+    // The circle, the icon and a short name. An amount that does not fit beside it goes below.
+    flex-basis: calc(92px + 6.5rem);
+  }
+
+  button.amount {
+    max-width: 100%;
+    margin-left: auto;
+  }
+
+  .icon-button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
 }
 
 :host(.card) {
   position: relative;
   display: flex;
+  flex-direction: column;
   min-height: 120px;
   border-radius: 12px;
   background: var(--color-surface);
@@ -79,6 +119,13 @@ small {
     justify-content: flex-start;
     gap: 6px;
     padding: 8px;
+  }
+
+  button.amount {
+    align-self: flex-start;
+    max-width: calc(100% - 16px);
+    // Room above it, because a tap there checks the product off.
+    margin: 8px;
   }
 
   .icon-button {
@@ -106,10 +153,8 @@ small {
     hyphens: auto;
   }
 
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 4px;
+  .waiting {
+    margin-left: 0;
   }
 
   small {

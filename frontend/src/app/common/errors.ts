@@ -35,6 +35,7 @@ const MESSAGES: Record<string, string> = {
   STORE_DELETED: 'Deze supermarkt bestaat niet meer.',
   TRIP_GONE: 'Deze tocht is net veranderd. Kies nog eens.',
   COMPANION_INVALID: 'Deze persoon kun je niet meer kiezen.',
+  AMOUNT_INVALID: 'Kies een aantal van 1 tot en met 999.',
   QUANTITY_INVALID: 'De hoeveelheid mag hoogstens 50 tekens zijn.',
   HAS_BABY: 'Je houdt al een andere baby bij.',
   BABY_NAME_INVALID: 'Vul een naam in van hoogstens 40 tekens.',

@@ -49,3 +49,27 @@
 .automatic {
   margin-left: 8px;
 }
+
+.count {
+  margin: 12px 0;
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  button {
+    min-width: 56px;
+  }
+
+  // The buttons stay in place while the number grows.
+  output {
+    min-width: 3.5rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+    text-align: center;
+  }
+}

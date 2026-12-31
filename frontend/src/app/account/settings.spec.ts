@@ -66,6 +66,7 @@ describe('Naamknop en onderwerpen', () => {
     ['/huishouden', ['Huishouden']],
     ['/winkelen', ['Winkelen']],
     ['/winkelen/tochten', ['Winkelen']],
+    ['/winkelen/statistieken', ['Winkelen']],
     ['/categorieen', ['Winkelen']],
     ['/supermarkten/s1', ['Winkelen']],
     ['/baby-instellingen', ['Baby']],

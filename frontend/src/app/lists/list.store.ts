@@ -22,11 +22,13 @@ import {
   ItemFields,
   ListSummary,
   ListType,
+  MAX_AMOUNT,
   nameKey,
   Operation,
   Pending,
   Section,
   ShoppingList,
+  splitAmount,
 } from './list.models';
 
 const UNDO_BUYING_MS = 10 * 60_000;
@@ -345,11 +347,12 @@ export class ListStore implements QueueListener {
   }
 
   /**
-   * The text may start with a quantity: "2 pakken melk". Returns the product that was there already,
+   * The text may start with a quantity: "2 pakken melk" or "12 appels". Returns the product that was there already,
    * when it stays where it is.
    */
   add(typed: string | Typed, section: Section = 'NU'): Item | undefined {
-    const product = typeof typed === 'string' ? parse(typed) : typed;
+    const { name, quantity } = typeof typed === 'string' ? parse(typed) : typed;
+    const product = { name, ...(quantity && splitAmount(quantity)) };
     const known = this.open().find((item) => nameKey(item.name) === nameKey(product.name));
     const roundId = crypto.randomUUID();
     this.apply('TOEVOEGEN', crypto.randomUUID(), { ...product, section, roundId });
@@ -417,6 +420,14 @@ export class ListStore implements QueueListener {
         ? { listType: list.type, nameKey: nameKey(fields.name ?? item.name) }
         : undefined;
     this.apply('WIJZIGEN', item.id, { ...fields, ...store }, { ...(remember && { remember }) });
+  }
+
+  /** Counts on from what is on the screen, so that quick taps all count. */
+  count({ id }: Item, more: number): void {
+    const item = this.list()?.items.find((item) => item.id === this.currentId(id));
+    if (!item) return;
+    const amount = Math.min(MAX_AMOUNT, Math.max(1, item.amount + more));
+    if (amount !== item.amount) this.change(item, { amount });
   }
 
   remove(item: Item): void {

@@ -1,0 +1,62 @@
+.month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  h2 {
+    margin: 0;
+    text-align: center;
+  }
+}
+
+.previous {
+  transform: rotate(135deg);
+}
+
+.next {
+  transform: rotate(-45deg);
+}
+
+h3 {
+  margin: 24px 0 8px;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+ul {
+  margin: 0;
+  padding: 4px 12px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+// The name and the numbers share a line as long as they fit; the bar is always below them.
+li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+}
+
+.name {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  flex: 0 0 100%;
+
+  &::before {
+    content: '';
+    display: block;
+    width: var(--share);
+    min-width: 4px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--color-moss);
+  }
+}

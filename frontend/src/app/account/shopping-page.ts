@@ -46,5 +46,6 @@ export class ShoppingPage {
     { path: '/supermarkten', name: 'Supermarkten', text: 'De looproute per winkel' },
     { path: '/categorieen', name: 'Categorieën', text: 'Namen, pictogrammen en volgorde' },
     { path: '/winkelen/tochten', name: 'Boodschappentochten', text: 'Wanneer, waar en met wie' },
+    { path: '/winkelen/statistieken', name: 'Statistieken', text: 'Wat, hoe vaak en waar' },
   ];
 }

@@ -62,15 +62,30 @@
           "
         />
       </label>
+      <div class="count" role="group" aria-labelledby="count">
+        <span id="count">Aantal</span>
+        <div>
+          <button type="button" [disabled]="item().amount <= 1" (click)="store.count(item(), -1)">
+            −1
+          </button>
+          <output>×{{ item().amount }}</output>
+          <button type="button" [disabled]="item().amount >= max" (click)="store.count(item(), 1)">
+            +1
+          </button>
+          <button type="button" [disabled]="item().amount >= max" (click)="store.count(item(), 10)">
+            +10
+          </button>
+        </div>
+      </div>
       <label>
         Hoeveelheid
         <input
           #quantity
           name="quantity"
           maxlength="50"
-          placeholder="Bijvoorbeeld 2 pakken"
+          placeholder="Bijvoorbeeld 500 gram"
           [value]="item().quantity ?? ''"
-          (change)="store.change(item(), { quantity: quantity.value.trim() })"
+          (change)="chooseQuantity(quantity)"
         />
       </label>
       <label>
