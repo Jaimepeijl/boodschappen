@@ -1,4 +1,8 @@
-<h1>Boodschappentochten</h1>
+@if (topic()) {
+  <app-back-title title="Boodschappentochten" to="/winkelen" parent="Winkelen" />
+} @else {
+  <h1>Boodschappentochten</h1>
+}
 @if (!session.user()?.household) {
   <p>Hiervoor moet je in een huishouden zitten.</p>
 } @else {
@@ -35,7 +39,6 @@
     }
   }
 }
-<p><a routerLink="/huishouden">Terug naar huishouden</a></p>
 @if (editing(); as trip) {
   <app-sheet [label]="'Tocht van ' + day(trip)" (closed)="edit(null)">
     <h3>Wie waren erbij?</h3>

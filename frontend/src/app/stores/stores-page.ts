@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { SessionService } from '../account/session.service';
 import { CatalogStore } from '../catalog/catalog.store';
+import { BackTitle } from '../common/back-title';
 import { errorMessage } from '../common/errors';
 import { Sheet } from '../common/sheet';
 import { StoreEditor } from './store-editor';
@@ -9,9 +10,9 @@ import { StoreEditor } from './store-editor';
 /** The supermarkets of the household. */
 @Component({
   selector: 'app-stores-page',
-  imports: [RouterLink, Sheet],
+  imports: [BackTitle, RouterLink, Sheet],
   template: `
-    <h1>Supermarkten</h1>
+    <app-back-title title="Supermarkten" to="/winkelen" parent="Winkelen" />
     @if (session.user()?.household) {
       <p class="muted">
         Zet per supermarkt de categorieën in de volgorde waarin je ze tegenkomt. Je lijst staat dan
@@ -30,7 +31,6 @@ import { StoreEditor } from './store-editor';
     } @else {
       <p>Hiervoor moet je in een huishouden zitten.</p>
     }
-    <p><a routerLink="/huishouden">Terug naar huishouden</a></p>
     @if (adding()) {
       <app-sheet label="Nieuwe supermarkt" (closed)="open(false)">
         <form (submit)="add($event, name)">

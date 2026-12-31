@@ -1,4 +1,4 @@
-<h1>Categorieën</h1>
+<app-back-title title="Categorieën" to="/winkelen" parent="Winkelen" />
 @if (session.user()?.household) {
   <p class="muted">Wat je hier verandert, geldt op alle lijsten van jullie huishouden.</p>
   <h2>Boodschappen</h2>
@@ -17,7 +17,6 @@
 } @else {
   <p>Hiervoor moet je in een huishouden zitten.</p>
 }
-<p><a routerLink="/huishouden">Terug naar huishouden</a></p>
 @if (adding(); as category) {
   <app-category-panel
     type="ALGEMEEN"

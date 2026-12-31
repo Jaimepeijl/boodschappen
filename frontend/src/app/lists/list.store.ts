@@ -10,7 +10,7 @@ import { parse, Typed } from '../catalog/match';
 import { errorCode, errorMessage, isConnectionError } from '../common/errors';
 import { LocalDb } from '../common/local-db';
 import { Runs } from '../common/runs';
-import { lastList, rememberLastList } from '../common/storage';
+import { lastList, rememberLastList, rememberStartScreen, startList } from '../common/storage';
 import { ToastService } from '../common/toast';
 import { StatusService } from '../status/status.service';
 import { Answer, ChangeQueue, QueueListener } from './change-queue';
@@ -326,6 +326,7 @@ export class ListStore implements QueueListener {
     this.outdated.delete(id);
     void this.db.removeList(id);
     if (lastList() === id) rememberLastList(null);
+    if (startList() === id) rememberStartScreen(null);
     if (this.opened() === id || pending) this.toasts.show(message);
     if (this.opened() === id) this.opened.set(null);
     if (this.router.url === `/lijsten/${id}`)

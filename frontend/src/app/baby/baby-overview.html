@@ -1,8 +1,4 @@
-<h1>
-  <a routerLink="/baby" aria-label="Overzicht, terug naar de baby">
-    <span class="arrow back" aria-hidden="true"></span>Overzicht
-  </a>
-</h1>
+<app-back-title title="Overzicht" to="/baby" parent="de baby" />
 <div class="choices" role="group" aria-label="Soort">
   @for (one of choices; track one.name) {
     <button type="button" [attr.aria-pressed]="one === chosen()" (click)="choose(one)">

@@ -1,6 +1,7 @@
-import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, input, OnDestroy, OnInit, signal } from '@angular/core';
 import { SessionService } from '../account/session.service';
+import { BackTitle } from '../common/back-title';
+import { PageData } from '../common/current-page';
 import { Icon } from '../common/icon';
 import { Sheet } from '../common/sheet';
 import { Toast } from '../common/toast';
@@ -15,10 +16,12 @@ const NAMES = new Intl.ListFormat('nl');
 /** The recognised shopping trips of the household. */
 @Component({
   selector: 'app-trips-page',
-  imports: [Icon, RouterLink, Sheet, Toast, Together],
+  imports: [BackTitle, Icon, Sheet, Toast, Together],
   templateUrl: './trips-page.html',
 })
 export class TripsPage implements OnInit, OnDestroy {
+  /** From the route: only set when reached through the settings. */
+  readonly topic = input<PageData['topic']>();
   protected readonly session = inject(SessionService);
   protected readonly store = inject(TripStore);
   protected readonly editingId = signal<string | null>(null);

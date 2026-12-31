@@ -1,8 +1,9 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
 import { CatalogStore } from '../catalog/catalog.store';
 import { CategoryOrder } from '../catalog/category-order';
+import { BackTitle } from '../common/back-title';
 import { errorMessage } from '../common/errors';
 import { Toast, ToastService } from '../common/toast';
 import { StoreEditor } from './store-editor';
@@ -10,7 +11,7 @@ import { StoreEditor } from './store-editor';
 /** One supermarket, with its categories in the order in which you walk past them. */
 @Component({
   selector: 'app-store-page',
-  imports: [CategoryOrder, RouterLink, Toast],
+  imports: [BackTitle, CategoryOrder, Toast],
   templateUrl: './store-page.html',
 })
 export class StorePage {

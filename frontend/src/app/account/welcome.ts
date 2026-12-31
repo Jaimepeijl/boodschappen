@@ -156,7 +156,9 @@ export class Welcome implements OnInit {
         // This phone may already know that there was no baby.
         await this.baby.refresh();
       }
-      await this.router.navigateByUrl('/', { replaceUrl: true });
+      // What the link is about, also when this phone usually starts somewhere else.
+      const to = this.link()?.purpose === 'BABY' ? '/baby' : listId ? `/lijsten/${listId}` : '/';
+      await this.router.navigateByUrl(to, { replaceUrl: true });
     } catch (error) {
       this.error.set(errorMessage(error));
     } finally {

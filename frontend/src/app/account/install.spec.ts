@@ -29,14 +29,14 @@ describe('Op het beginscherm van een iPhone', () => {
     expect(app.text).toContain('Tik op Zet op beginscherm.');
   });
 
-  it('blijft weg na het sluiten, maar staat nog bij je huishouden', async () => {
+  it('blijft weg na het sluiten, maar staat nog bij je instellingen', async () => {
     phone(IPHONE);
     let app = await openList();
     await app.click(CLOSE);
     expect(app.findButton(OFFER)).toBeUndefined();
     app = await TestApp.open('/lijsten', JAIME, { keep: true });
     expect(app.findButton(OFFER)).toBeUndefined();
-    app = await TestApp.open('/huishouden', JAIME, { keep: true });
+    app = await TestApp.open('/instellingen', JAIME, { keep: true });
     expect(app.page.querySelector('app-install-steps')).not.toBeNull();
   });
 

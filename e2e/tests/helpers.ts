@@ -18,6 +18,12 @@ export async function login(page: Page, username = MANAGER, password = PASSWORD)
   await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible();
 }
 
+/** Through the name in the header, as people do. */
+export async function openSettings(page: Page, topic: 'Ik' | 'Huishouden' | 'Winkelen' | 'Baby' = 'Ik'): Promise<void> {
+  await page.getByRole('navigation', { name: 'Hoofdmenu' }).getByRole('link', { name: /, instellingen$/ }).tap();
+  await page.getByRole('navigation', { name: 'Instellingen' }).getByRole('link', { name: topic, exact: true }).tap();
+}
+
 export const sql = (query: string) =>
   execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'boodschappen', '-qAtc', query], { cwd: '..' })
     .toString()

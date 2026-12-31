@@ -17,7 +17,7 @@ interface Sitting {
   selector: 'app-baby-sitters',
   imports: [DatePipe, ShareLink],
   template: `
-    <h3>Oppas</h3>
+    <h2>Oppas</h2>
     <p class="muted">
       Een oppas ziet en wijzigt alles van de baby, ook notities, en niets van jullie lijsten.
     </p>

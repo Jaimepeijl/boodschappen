@@ -1,0 +1,46 @@
+<h1>Jouw instellingen</h1>
+@if (session.user(); as user) {
+  @if (!lists.onlyBaby()) {
+    <section><app-start-choice /></section>
+  }
+  <section>
+    <h2>Je account</h2>
+    <p>Ingelogd als {{ user.displayName }} ({{ user.username }}).</p>
+    <details>
+      <summary>Wachtwoord veranderen</summary>
+      <form (submit)="changePassword($event)">
+        <label>
+          Huidig wachtwoord
+          <input name="current" type="password" autocomplete="current-password" required />
+        </label>
+        <label>
+          Nieuw wachtwoord, minstens 10 tekens
+          <input name="next" type="password" autocomplete="new-password" minlength="10" required />
+        </label>
+        @if (passwordError()) {
+          <p class="error" role="alert">{{ passwordError() }}</p>
+        }
+        <button [disabled]="savingPassword()">Wachtwoord opslaan</button>
+      </form>
+    </details>
+    @if (loggingOut()) {
+      <p class="error" role="alert">
+        @if (unsent() === 1) {
+          Je hebt 1 wijziging die nog niet verstuurd is. Als je uitlogt, ben je die kwijt.
+        } @else {
+          Je hebt {{ unsent() }} wijzigingen die nog niet verstuurd zijn. Als je uitlogt, ben je ze
+          kwijt.
+        }
+      </p>
+      <div class="actions">
+        <button type="button" (click)="loggingOut.set(false)">Annuleren</button>
+        <button type="button" class="danger" (click)="logout(true)">Toch uitloggen</button>
+      </div>
+    } @else {
+      <button type="button" (click)="logout()">Uitloggen</button>
+    }
+  </section>
+  <app-install-card />
+}
+<p><a href="/licenties.txt" target="_blank">Over de pictogrammen</a></p>
+<app-toast />

@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { SessionService } from '../account/session.service';
+import { BackTitle } from '../common/back-title';
 import { Toast } from '../common/toast';
 import { CatalogStore } from './catalog.store';
 import { Category } from './categories';
@@ -10,7 +10,7 @@ import { CategoryPanel } from './category-panel';
 /** Everybody in the household may change these; it counts for all their lists. */
 @Component({
   selector: 'app-categories-page',
-  imports: [CategoryOrder, CategoryPanel, RouterLink, Toast],
+  imports: [BackTitle, CategoryOrder, CategoryPanel, Toast],
   templateUrl: './categories-page.html',
 })
 export class CategoriesPage {

@@ -2,6 +2,7 @@ import type { User } from '../account/session.service';
 
 const LAST_LIST = 'laatste-lijst';
 const LAST_SCREEN = 'laatste-scherm';
+const START_SCREEN = 'startscherm';
 const STORE = 'supermarkt';
 const DISMISSED_TRIP = 'samen-gesloten';
 const SOMEDAY = 'ooit-open';
@@ -38,6 +39,14 @@ export const rememberLastList = (id: string | null) => write(LAST_LIST, id);
 export const isBabyOpen = () => read(LAST_SCREEN) === 'baby';
 export const rememberBabyOpen = (open: boolean) => write(LAST_SCREEN, open ? 'baby' : null);
 
+/** Where somebody wants this phone to start. Null: where they were last. */
+export type StartScreen = 'baby' | 'tochten' | `lijst/${string}`;
+export const startScreen = () => read(START_SCREEN) as StartScreen | null;
+export const rememberStartScreen = (screen: StartScreen | null) => write(START_SCREEN, screen);
+/** The list with which this phone always starts, if that was chosen. */
+export const startList = (screen = startScreen()) =>
+  screen?.startsWith('lijst/') ? screen.slice('lijst/'.length) : null;
+
 export const storedStore = () => read(STORE);
 export const rememberStore = (id: string | null) => write(STORE, id);
 
@@ -69,6 +78,7 @@ export function forgetChoices(): void {
   const keys = [
     LAST_LIST,
     LAST_SCREEN,
+    START_SCREEN,
     STORE,
     DISMISSED_TRIP,
     SOMEDAY,
@@ -90,3 +100,19 @@ export function storedUser(): User | undefined {
 }
 
 export const rememberUser = (user: User | null) => write(USER_KEY, user && JSON.stringify(user));
+
+/** The page with which the app starts, and to which the logo leads. */
+export function startUrl(): string {
+  const choice = startScreen();
+  if (choice === 'baby') return '/baby';
+  if (choice === 'tochten' && storedUser()?.household) return '/tochten';
+  const list = startList(choice);
+  if (list) return `/lijsten/${list}`;
+  if (!choice && isBabyOpen()) return '/baby';
+  return lastListUrl();
+}
+
+export function lastListUrl(): string {
+  const id = lastList();
+  return id ? `/lijsten/${id}` : '/lijsten';
+}

@@ -47,8 +47,8 @@ describe('Inloggen', () => {
   });
 
   it('kent je nog zonder verbinding, en vraagt het na zodra die er weer is', async () => {
-    await TestApp.open('/huishouden', GUEST);
-    const app = await TestApp.open('/huishouden', 'offline', { keep: true });
+    await TestApp.open('/instellingen', GUEST);
+    const app = await TestApp.open('/instellingen', 'offline', { keep: true });
     const session = TestBed.inject(SessionService);
     expect(session.user()).toEqual(GUEST);
     expect(session.confirmed()).toBe(false);
@@ -58,15 +58,15 @@ describe('Inloggen', () => {
   });
 
   it('vraagt opnieuw om in te loggen als de sessie intussen is verlopen', async () => {
-    await TestApp.open('/huishouden', GUEST);
-    await TestApp.open('/huishouden', null, { keep: true });
-    expect(url()).toBe('/inloggen?terug=%2Fhuishouden');
+    await TestApp.open('/instellingen', GUEST);
+    await TestApp.open('/instellingen', null, { keep: true });
+    expect(url()).toBe('/inloggen?terug=%2Finstellingen');
     expect(localStorage.getItem('gebruiker')).toBeNull();
     expect(await Dexie.getDatabaseNames()).toEqual(['waterpeijl-u3']);
   });
 
   it('merkt dat in een ander tabblad iemand anders inlogt', async () => {
-    const app = await TestApp.open('/huishouden', GUEST);
+    const app = await TestApp.open('/instellingen', GUEST);
     dispatchEvent(new StorageEvent('storage', { key: 'gebruiker', newValue: '{}' }));
     await app.answer('GET', '/api/session', { user: { ...GUEST, id: 'u4', displayName: 'Tom' } });
     expect(app.text).toContain('Ingelogd als Tom');
@@ -75,7 +75,7 @@ describe('Inloggen', () => {
 
 describe('Welkom', () => {
   it('laat iemand met een verlopen sessie een nieuw wachtwoord kiezen', async () => {
-    await TestApp.open('/huishouden', GUEST);
+    await TestApp.open('/instellingen', GUEST);
     const app = await TestApp.open('/welkom/abc', null, { keep: true });
     await app.answer('GET', '/api/links/abc', {
       purpose: 'WACHTWOORD',
@@ -150,7 +150,7 @@ describe('Welkom', () => {
   });
 
   it('opent de baby ook voor een oppas die al was ingelogd', async () => {
-    const app = await TestApp.open('/huishouden', GUEST);
+    const app = await TestApp.open('/instellingen', GUEST);
     await app.answer('GET', '/api/baby', { baby: null, entries: [] });
     await TestBed.inject(Router).navigateByUrl('/welkom/abc');
     await app.settle();
@@ -255,7 +255,7 @@ describe('Huishouden', () => {
   });
 
   it('verstuurt een nieuw wachtwoord maar één keer', async () => {
-    const app = await TestApp.open('/huishouden', GUEST);
+    const app = await TestApp.open('/instellingen', GUEST);
     await app.submit({ current: 'oud-wachtwoord', next: 'nieuw-wachtwoord' });
     expect(app.button('Wachtwoord opslaan').disabled).toBe(true);
     await app.answer('POST', '/api/account/password', null, 204);
@@ -288,18 +288,18 @@ describe('Huishouden', () => {
     await app.answer('GET', '/api/household', { code: 'NOT_FOUND' }, 404);
     await app.answer('GET', '/api/session', { user: { ...ANNA, household: null } });
     expect(app.page.querySelector('[role="alert"]')).toBeNull();
+    expect(app.text).toContain('Hiervoor moet je in een huishouden zitten.');
+  });
+
+  it('toont een gast alleen het eigen account', async () => {
+    const app = await TestApp.open('/instellingen', GUEST);
+    app.http.expectNone('/api/household');
     expect(app.findButton('Uitloggen')).toBeDefined();
     expect(app.page.querySelector('a[href="/licenties.txt"]')).not.toBeNull();
   });
 
-  it('toont een gast alleen het eigen account', async () => {
-    const app = await TestApp.open('/huishouden', GUEST);
-    app.http.expectNone('/api/household');
-    expect(app.findButton('Uitloggen')).toBeDefined();
-  });
-
   it('logt uit en wist alles op deze telefoon', async () => {
-    const app = await TestApp.open('/huishouden', GUEST);
+    const app = await TestApp.open('/instellingen', GUEST);
     await app.click('Uitloggen');
     await app.answer('POST', '/api/logout', null, 204);
     expect(url()).toBe('/inloggen');
@@ -308,7 +308,7 @@ describe('Huishouden', () => {
   });
 
   it('waarschuwt bij het uitloggen voor wijzigingen die nog niet verstuurd zijn', async () => {
-    const app = await TestApp.open('/huishouden', GUEST);
+    const app = await TestApp.open('/instellingen', GUEST);
     const queue = TestBed.inject(ChangeQueue);
     for (const id of ['a', 'b']) {
       queue.add('7', { id, type: 'VERWIJDEREN', itemId: id, at: '2027-01-01T10:00:00Z' });

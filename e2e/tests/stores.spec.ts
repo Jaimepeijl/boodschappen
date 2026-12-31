@@ -8,7 +8,7 @@ const rows = (page: Page) => page.getByTestId('volgorde').locator('li .grow');
 test('de lijst volgt de supermarkt waarin je bent', async ({ page }) => {
   await login(page);
   const name = unique('Dorpsstraat');
-  await page.goto('/huishouden');
+  await page.goto('/winkelen');
   await page.getByRole('link', { name: 'Supermarkten' }).tap();
   await expectGoodPage(page);
   await page.getByRole('button', { name: 'Nieuwe supermarkt' }).tap();

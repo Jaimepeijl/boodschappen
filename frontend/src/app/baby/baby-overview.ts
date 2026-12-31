@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { BackTitle } from '../common/back-title';
 import { errorMessage, isConnectionError } from '../common/errors';
 import { Dates, isoDate } from '../common/period';
 import { PeriodChoice } from '../common/period-choice';
@@ -29,7 +30,7 @@ const CHOICES: Choice[] = [
 /** Totals, averages and notes of a period; the days open to see and change what is in them. */
 @Component({
   selector: 'app-baby-overview',
-  imports: [AddEntry, BabyChart, EntryDetails, EntryRow, PeriodChoice, RouterLink, Toast],
+  imports: [AddEntry, BabyChart, BackTitle, EntryDetails, EntryRow, PeriodChoice, Toast],
   templateUrl: './baby-overview.html',
   styleUrl: './baby-overview.scss',
 })

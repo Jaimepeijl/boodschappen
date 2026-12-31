@@ -32,6 +32,9 @@ export class SessionService {
   /** The only user in whose name something may be sent. */
   readonly confirmedId = computed(() => (this.confirmed() ? this.user()?.id : undefined));
 
+  /** Of the own household. */
+  readonly isManager = computed(() => this.user()?.household?.role === 'BEHEERDER');
+
   constructor() {
     this.status.onReconnect(() => {
       if (!this.confirmed()) this.loadQuietly();

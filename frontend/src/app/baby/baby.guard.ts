@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
+import { lastListUrl, startScreen } from '../common/storage';
 import { ListStore } from '../lists/list.store';
 import { BabyStore } from './baby.store';
 
@@ -8,7 +9,8 @@ import { BabyStore } from './baby.store';
 export const babyGuard: CanActivateFn = async () => {
   const session = inject(SessionService);
   const store = inject(BabyStore);
-  const lists = inject(Router).parseUrl('/lijsten');
+  // Whoever chose to start with the baby goes on where they were.
+  const lists = inject(Router).parseUrl(startScreen() === 'baby' ? lastListUrl() : '/lijsten');
   // Opens the storage of the user, also for the baby.
   inject(ListStore);
   await session.ensureLoaded().catch(() => undefined);

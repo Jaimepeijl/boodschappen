@@ -1,57 +1,65 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { SessionService } from '../account/session.service';
 import { errorMessage } from '../common/errors';
-import { ToastService } from '../common/toast';
+import { Toast, ToastService } from '../common/toast';
+import { ListStore } from '../lists/list.store';
 import { BabySitters } from './baby-sitters';
 import { BabyStore } from './baby.store';
 
-/** Turns the feature on or off for the whole household. Only shown to a manager. */
+/** Turns the feature on or off for the whole household. Only for a manager. */
 @Component({
   selector: 'app-baby-settings',
-  imports: [BabySitters],
+  imports: [BabySitters, Toast],
   template: `
-    <h2>Baby</h2>
-    <label class="check">
-      <input
-        #box
-        type="checkbox"
-        name="babyEnabled"
-        [checked]="own()?.enabled ?? naming()"
-        [disabled]="saving()"
-        (change)="toggle(box)"
-      />
-      Baby bijhouden
-    </label>
-    @if (own(); as baby) {
-      @if (baby.enabled) {
-        <label>
-          Naam van de baby
-          <input
-            #name
-            name="babyName"
-            maxlength="40"
-            autocomplete="off"
-            [value]="baby.name"
-            (change)="rename(name, baby.name)"
-          />
-        </label>
+    <h1>Baby</h1>
+    @if (isManager()) {
+      <label class="check">
+        <input
+          #box
+          type="checkbox"
+          name="babyEnabled"
+          [checked]="own()?.enabled ?? naming()"
+          [disabled]="saving()"
+          (change)="toggle(box)"
+        />
+        Baby bijhouden
+      </label>
+      @if (own(); as baby) {
+        @if (baby.enabled) {
+          <label>
+            Naam van de baby
+            <input
+              #name
+              name="babyName"
+              maxlength="40"
+              autocomplete="off"
+              [value]="baby.name"
+              (change)="rename(name, baby.name)"
+            />
+          </label>
+        }
+      } @else if (naming()) {
+        <form (submit)="start($event, newName.value)">
+          <label>
+            Naam van de baby
+            <input #newName name="babyName" maxlength="40" autocomplete="off" required />
+          </label>
+          <button class="primary" [disabled]="saving()">Beginnen</button>
+        </form>
       }
-    } @else if (naming()) {
-      <form (submit)="start($event, newName.value)">
-        <label>
-          Naam van de baby
-          <input #newName name="babyName" maxlength="40" autocomplete="off" required />
-        </label>
-        <button class="primary" [disabled]="saving()">Beginnen</button>
-      </form>
+      <p class="muted">Uitzetten verbergt de baby. Alles wat is bijgehouden, blijft bewaard.</p>
+      @if (own()?.enabled) {
+        <app-baby-sitters />
+      }
+    } @else {
+      <p>Alleen een beheerder van een huishouden kan dit instellen.</p>
     }
-    <p class="muted">Uitzetten verbergt de baby. Alles wat is bijgehouden, blijft bewaard.</p>
-    @if (own()?.enabled) {
-      <app-baby-sitters />
-    }
+    <app-toast />
   `,
 })
 export class BabySettings {
   private readonly store = inject(BabyStore);
+  protected readonly isManager = inject(SessionService).isManager;
   /** Not the baby of another household that this manager sits for. */
   protected readonly own = computed(() => {
     const baby = this.store.baby();
@@ -61,6 +69,11 @@ export class BabySettings {
   /** The first time only the name is missing. */
   protected readonly naming = signal(false);
   protected readonly saving = signal(false);
+
+  constructor() {
+    // Opens the storage of the user, also for the baby.
+    inject(ListStore);
+  }
 
   protected async toggle(box: HTMLInputElement): Promise<void> {
     const baby = this.own();

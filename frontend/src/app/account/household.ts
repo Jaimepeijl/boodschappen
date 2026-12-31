@@ -1,18 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { BabySettings } from '../baby/baby-settings';
 import { errorCode, errorMessage } from '../common/errors';
 import { Icon } from '../common/icon';
 import { ShareLink } from '../common/share-link';
 import { Sheet } from '../common/sheet';
 import { Toast, ToastService } from '../common/toast';
-import { Unsent } from '../common/unsent';
-import { ListStore } from '../lists/list.store';
 import { StatusService } from '../status/status.service';
-import { InstallCard } from './install';
 import { SessionService } from './session.service';
 
 interface Member {
@@ -37,29 +32,21 @@ export interface NewLink {
 
 @Component({
   selector: 'app-household',
-  imports: [BabySettings, DatePipe, Icon, InstallCard, RouterLink, ShareLink, Sheet, Toast],
+  imports: [DatePipe, Icon, ShareLink, Sheet, Toast],
   templateUrl: './household.html',
 })
 export class HouseholdPage {
   protected readonly session = inject(SessionService);
   private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
-  private readonly lists = inject(ListStore);
   protected readonly household = signal<Household | null>(null);
   protected readonly invitations = signal<Invitation[]>([]);
   protected readonly newLink = signal<string | null>(null);
   protected readonly managed = signal<Member | null>(null);
   protected readonly resetLink = signal<string | null>(null);
   protected readonly confirming = signal(false);
-  protected readonly loggingOut = signal(false);
-  protected readonly unsent = inject(Unsent).count;
   protected readonly error = signal('');
-  protected readonly savingPassword = signal(false);
-  protected readonly passwordError = signal('');
-  protected readonly isManager = computed(
-    () => this.session.user()?.household?.role === 'BEHEERDER',
-  );
+  protected readonly isManager = this.session.isManager;
 
   constructor() {
     void this.load();
@@ -78,7 +65,7 @@ export class HouseholdPage {
       this.household.set(household);
     } catch (error) {
       if (errorCode(error) === 'NOT_FOUND') {
-        // Removed from the household: only the account is left.
+        // Removed from the household.
         this.household.set(null);
         await this.session.load().catch(() => undefined);
         return;
@@ -146,36 +133,6 @@ export class HouseholdPage {
       await firstValueFrom(this.http.delete(`/api/household/members/${member.id}`));
       this.manage(null);
       await this.load();
-    });
-  }
-
-  protected async changePassword(event: Event): Promise<void> {
-    event.preventDefault();
-    const form = event.target as HTMLFormElement;
-    if (this.savingPassword()) return;
-    this.passwordError.set('');
-    this.savingPassword.set(true);
-    try {
-      await firstValueFrom(
-        this.http.post('/api/account/password', Object.fromEntries(new FormData(form))),
-      );
-      form.reset();
-      this.toasts.show('Je wachtwoord is veranderd. Andere apparaten zijn uitgelogd.');
-    } catch (error) {
-      this.passwordError.set(errorMessage(error));
-    } finally {
-      this.savingPassword.set(false);
-    }
-  }
-
-  /** Asks first when changes would be lost. */
-  protected logout(sure = false): Promise<void> {
-    this.loggingOut.set(!sure && this.unsent() > 0);
-    if (this.loggingOut()) return Promise.resolve();
-    return this.attempt(async () => {
-      await this.session.logout();
-      await this.lists.forget();
-      await this.router.navigateByUrl('/inloggen');
     });
   }
 

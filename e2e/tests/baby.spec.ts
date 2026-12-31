@@ -29,7 +29,7 @@ const rows = (page: Page) => page.locator(".entry");
 /** Logs in as a parent and turns the feature on. */
 async function start(page: Page): Promise<void> {
   await login(page, createHousehold());
-  await page.goto("/huishouden");
+  await page.goto("/baby-instellingen");
   await expect(toggle(page)).toBeHidden();
   await page.getByLabel("Baby bijhouden").tap();
   await page.getByLabel("Naam van de baby").fill("Emma");
@@ -167,12 +167,12 @@ test("uitzetten verbergt alles en aanzetten brengt alles terug", async ({
   await openBaby(page);
   await button(page, "Luier vies").tap();
   await expect.poll(() => kinds(page)).toEqual(["VIES"]);
-  await page.goto("/huishouden");
+  await page.goto("/baby-instellingen");
   await page.getByLabel("Baby bijhouden").tap();
   await expect(toggle(page)).toBeHidden();
   await page.goto("/baby");
   await expect(page).toHaveURL(/\/lijsten$/);
-  await page.goto("/huishouden");
+  await page.goto("/baby-instellingen");
   await page.getByLabel("Baby bijhouden").tap();
   await openBaby(page);
   await expect(rows(page)).toHaveCount(1);
@@ -377,7 +377,7 @@ test("een oppas houdt mee bij op een derde telefoon en ziet verder niets", async
   const anna = await invite(page, browser, unique("anna"));
   await openBaby(anna);
   await createList(page, unique("Week"));
-  await page.goto("/huishouden");
+  await page.goto("/baby-instellingen");
   await button(page, "Oppas uitnodigen").tap();
   await expect(page.getByText(/^Open link, tot/)).toBeVisible();
   await expectGoodPage(page);
@@ -396,7 +396,7 @@ test("een oppas houdt mee bij op een derde telefoon en ziet verder niets", async
   await expectGoodPage(oma);
   await oma.goto("/lijsten");
   await expect(oma).toHaveURL(/\/baby$/);
-  await menu.getByRole("link", { name: "Huishouden" }).tap();
+  await menu.getByRole("link", { name: /, instellingen$/ }).tap();
   await expect(button(oma, "Uitloggen")).toBeVisible();
   await expect(oma.getByLabel("Baby bijhouden")).toBeHidden();
   await expectGoodPage(oma);

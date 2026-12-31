@@ -1,8 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { filter, map } from 'rxjs';
-import { lastList } from '../common/storage';
+import { RouterLink } from '@angular/router';
+import { CurrentPage } from '../common/current-page';
+import { lastListUrl } from '../common/storage';
 
 /** Switches between the two parts of the app, at the bottom of every screen. */
 @Component({
@@ -54,26 +53,12 @@ import { lastList } from '../common/storage';
   `,
 })
 export class PartBar {
-  private readonly router = inject(Router);
-  private readonly url = toSignal(
-    this.router.events.pipe(
-      filter((event) => event instanceof NavigationEnd),
-      map(() => this.router.url),
-    ),
-    { initialValue: this.router.url },
-  );
-  /** Household and account belong to both parts. */
-  protected readonly part = computed(() => {
-    const [, page] = this.url().split(/[/?#]/);
-    if (page === 'baby') return 'baby';
-    const groceries = ['lijsten', 'supermarkten', 'categorieen', 'tochten'];
-    return groceries.includes(page) ? 'boodschappen' : null;
-  });
+  private readonly page = inject(CurrentPage);
+  protected readonly part = this.page.part;
   protected readonly groceries = computed(() => {
-    const url = this.url();
+    const url = this.page.url();
     // The list that is open is only remembered once it has loaded.
     if (/^\/lijsten\/[^/?#]+$/.test(url)) return url;
-    const id = lastList();
-    return id ? `/lijsten/${id}` : '/lijsten';
+    return lastListUrl();
   });
 }

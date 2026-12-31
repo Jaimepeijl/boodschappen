@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page } from '@playwright/test';
-import { add, chooseStore, createList, createStore, currentTrip, deleteCurrentTrip, expectGoodPage, headings, invite, login, test, unique, waitForServiceWorker } from './helpers';
+import { add, chooseStore, createList, createStore, currentTrip, deleteCurrentTrip, expectGoodPage, headings, invite, login, openSettings, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
 
@@ -63,7 +63,7 @@ test('twee mensen, twee lijsten en twee supermarkten zijn één tocht', async ({
   // Somebody has answered, so nobody else has to.
   await expect(other.locator('.together')).toBeHidden();
 
-  await phone.getByRole('link', { name: 'Huishouden' }).tap();
+  await openSettings(phone, 'Winkelen');
   await phone.getByRole('link', { name: 'Boodschappentochten' }).tap();
   await expect(async () => {
     const trip = await currentTrip(phone);

@@ -111,7 +111,7 @@ label {
   margin: 12px 0;
 }
 
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 select,
 textarea {
   min-height: 48px;
@@ -122,7 +122,7 @@ textarea {
   color: var(--color-text);
 }
 
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 label select,
 textarea {
   display: block;
@@ -162,6 +162,7 @@ input::placeholder {
   min-height: 48px;
 
   input {
+    flex: none;
     width: 24px;
     height: 24px;
     margin: 0;
@@ -269,6 +270,11 @@ hr {
 // What gets the focus does not end up below the bar at the top of a list.
 html:has(app-list.compact) {
   scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px));
+}
+
+// Nor below the topics of the settings.
+html:has(app-settings-tabs) {
+  scroll-padding-top: calc(56px + env(safe-area-inset-top, 0px));
 }
 
 // Only for screen readers.

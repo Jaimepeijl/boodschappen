@@ -1,8 +1,8 @@
 @if (!session.user()?.household) {
-  <h1>Supermarkt</h1>
+  <app-back-title title="Supermarkt" to="/supermarkten" parent="Supermarkten" />
   <p>Hiervoor moet je in een huishouden zitten.</p>
 } @else if (store(); as store) {
-  <h1>{{ store.name }}</h1>
+  <app-back-title [title]="store.name" to="/supermarkten" parent="Supermarkten" />
   <label>
     Naam
     <input
@@ -29,8 +29,7 @@
     <button type="button" (click)="confirming.set(true)">Supermarkt verwijderen</button>
   }
 } @else if (catalog.known()) {
-  <h1>Supermarkt</h1>
+  <app-back-title title="Supermarkt" to="/supermarkten" parent="Supermarkten" />
   <p>Deze supermarkt bestaat niet meer.</p>
 }
-<p><a routerLink="/supermarkten">Alle supermarkten</a></p>
 <app-toast />

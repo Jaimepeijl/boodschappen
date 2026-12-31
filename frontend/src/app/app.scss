@@ -40,13 +40,15 @@ main {
 
 header {
   background: var(--color-cream);
+  // Above the topics of the settings, which the name is joined to.
+  position: relative;
+  z-index: 3;
   padding-top: max(8px, env(safe-area-inset-top));
-  padding-bottom: 8px;
 
   div {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     max-width: 640px;
     margin: 0 auto;
@@ -61,6 +63,7 @@ main {
 }
 
 .logo {
+  padding-bottom: 8px;
   line-height: 0;
 
   img {
@@ -73,12 +76,91 @@ main {
 
 nav {
   display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  // Takes what the logo leaves, so a long name is cut off. Only with very large text it moves down.
+  flex: 1 1 0;
+  min-width: 7.5rem;
 
-  a {
+  a:not(.name) {
+    flex: none;
     display: grid;
     place-items: center;
     width: 48px;
     height: 48px;
+    margin-bottom: 8px;
     color: var(--color-moss);
+  }
+}
+
+// Opens the settings. It then looks like a tab from which the topics unfold.
+.name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 48px;
+  max-width: 13rem;
+  min-height: 56px;
+  margin-right: -4px;
+  padding: 0 8px 8px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+
+  &.open {
+    // Covers the line above the topics.
+    margin-bottom: -1px;
+    padding-bottom: 9px;
+    border-color: var(--color-sage);
+    background: var(--color-cream);
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .arrow {
+    margin: -4px 3px 0;
+    color: var(--color-moss);
+  }
+
+  &.open .arrow {
+    margin-top: 4px;
+    transform: rotate(225deg);
+  }
+}
+
+.initial {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--color-moss);
+  color: var(--color-page);
+  font-weight: 700;
+}
+
+// On small phones the name itself matters most.
+@media (max-width: 24em) {
+  .name .arrow {
+    display: none;
+  }
+}
+
+@media (max-width: 22em) {
+  .initial {
+    display: none;
   }
 }

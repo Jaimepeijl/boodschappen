@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { add, createList, expectGoodPage, join, login, newLink, PASSWORD, test, unique, waitForServiceWorker } from './helpers';
+import { add, createList, expectGoodPage, join, login, newLink, openSettings, PASSWORD, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
 
@@ -12,7 +12,7 @@ test('een gezin gebruikt samen een lijst', async ({ page, browser }) => {
   await expect(page.getByLabel('Wat heb je nodig?')).toBeFocused();
   await expectGoodPage(page);
 
-  await page.getByRole('link', { name: 'Huishouden' }).tap();
+  await openSettings(page, 'Huishouden');
   await page.getByRole('button', { name: 'Uitnodigen' }).tap();
   await expectGoodPage(page);
   const anna = await join(browser, await newLink(page), unique('anna'));

@@ -33,12 +33,8 @@ async function refreshed(app: TestApp, ...categories: HouseholdCategory[]): Prom
 }
 
 describe('Categorieën', () => {
-  it('is te vinden vanuit het huishouden, ook voor een gewoon lid, maar niet voor een gast', async () => {
-    let app = await TestApp.open('/huishouden', ANNA);
-    for (const request of app.http.match('/api/household')) {
-      request.flush({ id: 'h1', name: 'Familie', members: [] });
-    }
-    await app.settle();
+  it('is te vinden bij Winkelen, ook voor een gewoon lid, maar niet voor een gast', async () => {
+    let app = await TestApp.open('/winkelen', ANNA);
     expect(app.page.querySelector('a[href="/categorieen"]')).not.toBeNull();
     app = await TestApp.open('/categorieen', GUEST, { keep: true });
     expect(app.text).toContain('Hiervoor moet je in een huishouden zitten.');

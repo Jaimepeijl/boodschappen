@@ -41,11 +41,6 @@ export type Scope = 'all' | 'store';
       margin: 0;
       overflow-wrap: anywhere;
     }
-    input {
-      flex: none;
-      width: 24px;
-      min-height: 24px;
-    }
   `,
 })
 export class ScopeChoice {

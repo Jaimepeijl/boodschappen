@@ -2,18 +2,31 @@
   <header>
     <div>
       <a class="logo" routerLink="/"><img src="logo.svg" alt="WaterPeijl" height="48" /></a>
-      @if (session.user()) {
+      @if (session.user(); as user) {
         <nav aria-label="Hoofdmenu">
           @if (lists.onlyBaby()) {
             <a routerLink="/baby" aria-label="Baby"><app-icon name="baby" /></a>
           } @else {
             <a routerLink="/lijsten" aria-label="Lijsten"><app-icon name="lijst" /></a>
           }
-          <a routerLink="/huishouden" aria-label="Huishouden"><app-icon name="huis" /></a>
+          <a
+            class="name"
+            [class.open]="settings.topic()"
+            [routerLink]="settings.topic() ? settings.back() : '/instellingen'"
+          >
+            <span class="initial" aria-hidden="true">{{ initial(user.displayName) }}</span>
+            <span class="text">{{ user.displayName }}</span><span class="hidden-text"
+              >, instellingen{{ settings.topic() ? ' sluiten' : '' }}</span
+            >
+            <span class="arrow" aria-hidden="true"></span>
+          </a>
         </nav>
       }
     </div>
   </header>
+  @if (session.user() && settings.topic()) {
+    <app-settings-tabs />
+  }
 }
 <main>
   <div role="status" data-testid="status">

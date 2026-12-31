@@ -2,6 +2,8 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { InstallService } from './account/install';
 import { SessionService } from './account/session.service';
+import { Settings } from './account/settings';
+import { SettingsTabs } from './account/settings-tabs';
 import { BabyStore } from './baby/baby.store';
 import { PartBar } from './baby/part-bar';
 import { Bars } from './common/bars';
@@ -16,7 +18,7 @@ import { TripStore } from './trips/trip.store';
 import { StatusService } from './status/status.service';
 
 @Component({
-  imports: [Icon, PartBar, RouterLink, RouterOutlet],
+  imports: [Icon, PartBar, RouterLink, RouterOutlet, SettingsTabs],
   host: {
     '[class.no-bars]': 'bars.hidden()',
     '[class.has-parts]': 'hasParts()',
@@ -32,6 +34,9 @@ export class App {
   protected readonly session = inject(SessionService);
   protected readonly keyboard = inject(Keyboard);
   protected readonly bars = inject(Bars);
+  protected readonly settings = inject(Settings);
+  /** Also right for a name that starts with an emoji. */
+  protected readonly initial = (name: string) => [...name.trim()][0]?.toLocaleUpperCase('nl') ?? '';
 
   private readonly unsent = inject(Unsent);
   private readonly baby = inject(BabyStore);

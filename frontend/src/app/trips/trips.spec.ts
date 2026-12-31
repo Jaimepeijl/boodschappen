@@ -152,10 +152,9 @@ describe('Boodschappentochten', () => {
   }
   const at = (time: string) => new Date(`2027-01-02T${time}:00`).toISOString();
 
-  it('is te vinden vanuit het huishouden, maar niet voor een gast', async () => {
-    let app = await TestApp.open('/huishouden', ANNA);
-    await app.answer('GET', '/api/household', { name: 'Familie', members: [] });
-    expect(app.page.querySelector('a[href="/tochten"]')).not.toBeNull();
+  it('is te vinden bij Winkelen, maar niet voor een gast', async () => {
+    let app = await TestApp.open('/winkelen', ANNA);
+    expect(app.page.querySelector('a[href="/winkelen/tochten"]')).not.toBeNull();
     TestBed.resetTestingModule();
     app = await TestApp.open('/tochten', GUEST);
     expect(app.text).toContain('Hiervoor moet je in een huishouden zitten.');

@@ -321,9 +321,8 @@ describe('Pagina Supermarkten', () => {
       e.textContent?.trim(),
     );
 
-  it('is te vinden vanuit het huishouden, maar niet voor een gast', async () => {
-    let app = await TestApp.open('/huishouden', ANNA);
-    await app.answer('GET', '/api/household', { name: 'Familie', members: [] });
+  it('is te vinden bij Winkelen, maar niet voor een gast', async () => {
+    let app = await TestApp.open('/winkelen', ANNA);
     expect(app.page.querySelector('a[href="/supermarkten"]')).not.toBeNull();
     for (const path of ['/supermarkten', '/supermarkten/s1']) {
       app = await TestApp.open(path, GUEST, { keep: true });

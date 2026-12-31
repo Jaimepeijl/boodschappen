@@ -1,8 +1,7 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { SessionService, User } from '../account/session.service';
-import { App } from '../app';
+import { User } from '../account/session.service';
 import { lastList, rememberBabyOpen, rememberLastList } from '../common/storage';
 import { ToastService } from '../common/toast';
 import { ListSummary } from '../lists/list.models';
@@ -11,12 +10,13 @@ import {
   aList,
   anEntry,
   ANNA,
-  clearDatabases,
   EMMA,
   GUEST,
   JAIME,
   TestApp,
+  openWholeApp,
   plain,
+  withoutSignals,
 } from '../testing';
 import { Baby, Entry } from './baby.models';
 import { BabyStore } from './baby.store';
@@ -659,17 +659,11 @@ describe('Beginscherm', () => {
 });
 
 describe('Baby aan- en uitzetten', () => {
-  const household = { name: 'Familie', members: [] };
-  const openHousehold = async (user: User, baby: Baby | null) => {
-    const app = await open([], { user, baby, path: '/huishouden' });
-    await app.answer('GET', '/api/household', household);
-    return app;
-  };
+  const openSettings = (user: User, baby: Baby | null) =>
+    open([], { user, baby, path: '/baby-instellingen' });
 
   it('vraagt de eerste keer alleen een naam', async () => {
-    const app = await openHousehold(JAIME, null);
-    app.http.expectOne('/api/household/invitations').flush([]);
-    await app.settle();
+    const app = await openSettings(JAIME, null);
     app.input('babyEnabled').click();
     await app.settle();
     app.http.expectNone({ method: 'PUT', url: '/api/baby' });
@@ -685,9 +679,7 @@ describe('Baby aan- en uitzetten', () => {
   });
 
   it('zet uit en laat bij een fout zien hoe het echt is', async () => {
-    const app = await openHousehold(JAIME, EMMA);
-    app.http.expectOne('/api/household/invitations').flush([]);
-    await app.settle();
+    const app = await openSettings(JAIME, EMMA);
     app.input('babyEnabled').click();
     await app.settle();
     await app.answer('PUT', '/api/baby', null, 0);
@@ -706,8 +698,7 @@ describe('Baby aan- en uitzetten', () => {
   const sitters = (change: object = {}) => ({ sitters: [], invitations: [], ...change });
 
   it('nodigt een oppas uit, trekt in en verwijdert', async () => {
-    const app = await openHousehold(JAIME, EMMA);
-    await app.answer('GET', '/api/household/invitations', []);
+    const app = await openSettings(JAIME, EMMA);
     await app.answer('GET', '/api/baby/sitters', sitters());
     await app.click('Oppas uitnodigen');
     await app.answer('POST', '/api/baby/invitations', { path: '/welkom/xyz', expiresAt: 'x' });
@@ -738,16 +729,14 @@ describe('Baby aan- en uitzetten', () => {
   });
 
   it('toont geen oppassers zolang bijhouden uit staat', async () => {
-    const app = await openHousehold(JAIME, { ...EMMA, enabled: false });
-    await app.answer('GET', '/api/household/invitations', []);
+    const app = await openSettings(JAIME, { ...EMMA, enabled: false });
     expect(app.input('babyEnabled').checked).toBe(false);
     expect(app.findButton('Oppas uitnodigen')).toBeUndefined();
     app.http.expectNone('/api/baby/sitters');
   });
 
   it('laat een beheerder die zelf oppast de eigen baby aanzetten, niet de andere', async () => {
-    const app = await openHousehold(JAIME, { ...EMMA, sitter: true });
-    await app.answer('GET', '/api/household/invitations', []);
+    const app = await openSettings(JAIME, { ...EMMA, sitter: true });
     expect(app.input('babyEnabled').checked).toBe(false);
     expect(app.input('babyName')).toBeNull();
     app.http.expectNone('/api/baby/sitters');
@@ -762,8 +751,8 @@ describe('Baby aan- en uitzetten', () => {
   });
 
   it('laat alleen een beheerder kiezen', async () => {
-    const app = await openHousehold(ANNA, EMMA);
-    expect(app.text).toContain('Familie');
+    const app = await openSettings(ANNA, EMMA);
+    expect(app.text).toContain('Alleen een beheerder');
     expect(app.input('babyEnabled')).toBeNull();
   });
 });
@@ -775,30 +764,11 @@ describe('Wisselknop', () => {
     baby: Baby | null = EMMA,
     { user = JAIME, lists }: { user?: User; lists?: ListSummary[] } = {},
   ) {
-    localStorage.clear();
-    await clearDatabases();
-    TestApp.configure();
-    const fixture = TestBed.createComponent(App);
-    const settle = async () => {
-      for (let i = 0; i < 15; i++) {
-        await new Promise((resolve) => setTimeout(resolve));
-        fixture.detectChanges();
-      }
-    };
-    const http = TestBed.inject(HttpTestingController);
-    const router = TestBed.inject(Router);
-    void TestBed.inject(SessionService).load();
-    http.expectOne('/api/session').flush({ user });
-    await settle();
+    const { page, http, go, settle } = await openWholeApp(user);
     if (lists) http.expectOne('/api/lists').flush(lists);
     http.expectOne('/api/baby').flush({ baby, entries: [] });
     await settle();
-    const go = async (to: string) => {
-      await router.navigateByUrl(to);
-      await settle();
-    };
     await go(path);
-    const page: HTMLElement = fixture.nativeElement;
     const links = () =>
       [...page.querySelectorAll<HTMLAnchorElement>('app-part-bar a')].map((link) => ({
         name: link.textContent!.trim(),
@@ -806,19 +776,13 @@ describe('Wisselknop', () => {
         current: link.hasAttribute('aria-current'),
       }));
     const menu = () =>
-      [...page.querySelectorAll('header nav a')].map((link) => link.getAttribute('aria-label'));
+      [...page.querySelectorAll('header nav a')].map(
+        (link) => link.getAttribute('aria-label') ?? link.textContent!.trim(),
+      );
     return { go, links, menu, settle };
   }
 
-  beforeEach(() => {
-    vi.stubGlobal(
-      'EventSource',
-      class extends EventTarget {
-        close = () => undefined;
-      },
-    );
-  });
-  afterEach(() => void vi.unstubAllGlobals());
+  withoutSignals();
 
   it('wisselt heen en terug naar de laatste lijst', async () => {
     const { go, links } = await openApp('/lijsten');
@@ -837,9 +801,11 @@ describe('Wisselknop', () => {
   });
 
   it.each([
-    ['/supermarkten', [true, false]],
-    ['/categorieen', [true, false]],
     ['/tochten', [true, false]],
+    ['/supermarkten', [false, false]],
+    ['/categorieen', [false, false]],
+    ['/winkelen/tochten', [false, false]],
+    ['/baby-instellingen', [false, false]],
     ['/huishouden', [false, false]],
   ])('markeert op %s de goede helft', async (path, current) => {
     const { links } = await openApp(path);
@@ -858,14 +824,14 @@ describe('Wisselknop', () => {
     for (let i = 0; i < 40 && url() !== '/baby'; i++) await settle();
     expect(url()).toBe('/baby');
     expect(links()).toEqual([]);
-    expect(menu()).toEqual(['Baby', 'Huishouden']);
+    expect(menu()).toEqual(['Baby', expect.stringContaining('Gast, instellingen')]);
     await go('/lijsten');
     expect(url()).toBe('/baby');
   });
 
   it('is er wel voor een oppas met wie een lijst is gedeeld', async () => {
     const list = { ...aList('7', []), openCount: 0 };
-    const { links, menu, settle, go } = await openApp('/huishouden', sitting, {
+    const { links, menu, settle, go } = await openApp('/lijsten', sitting, {
       user: GUEST,
       lists: [list],
     });
@@ -874,6 +840,6 @@ describe('Wisselknop', () => {
     await go('/lijsten');
     expect(url()).toBe('/lijsten');
     expect(links().map(({ name }) => name)).toEqual(['Boodschappen', 'Baby']);
-    expect(menu()).toEqual(['Lijsten', 'Huishouden']);
+    expect(menu()).toEqual(['Lijsten', expect.stringContaining('Gast, instellingen')]);
   });
 });

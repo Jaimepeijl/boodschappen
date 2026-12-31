@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page } from '@playwright/test';
-import { add, chooseStore, createList, createStore, expectGoodPage, invite, join, login, newLink, sql, test, unique, waitForServiceWorker } from './helpers';
+import { add, chooseStore, createList, createStore, expectGoodPage, invite, join, login, newLink, openSettings, sql, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
 
@@ -153,11 +153,11 @@ test('waarschuwt bij uitloggen en wist daarna alles', async ({ page, browser, co
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Melk afvinken' }).tap();
   await expect(page.getByTestId('status')).toContainText('1 wijziging wordt later verstuurd.');
-  await page.getByRole('link', { name: 'Huishouden' }).tap();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Uitloggen' }).tap();
   await expect(page.getByText('Je hebt 1 wijziging die nog niet verstuurd is.')).toBeVisible();
   await expectGoodPage(page);
-  await anna.goto('/huishouden');
+  await anna.goto('/instellingen');
   await anna.getByRole('button', { name: 'Uitloggen' }).tap();
   await expect(anna.getByRole('heading', { name: 'Inloggen' })).toBeVisible();
   // Another request may show the login screen just before everything is cleared.

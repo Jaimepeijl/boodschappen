@@ -5,7 +5,9 @@ import { provideRouter, withComponentInputBinding, Router } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideServiceWorker } from '@angular/service-worker';
 import Dexie from 'dexie';
-import { User } from './account/session.service';
+import { afterEach, beforeEach, vi } from 'vitest';
+import { SessionService, User } from './account/session.service';
+import { App } from './app';
 import { routes } from './app.routes';
 import { Baby, Entry } from './baby/baby.models';
 import { Catalog, Store } from './catalog/catalog.store';
@@ -233,4 +235,40 @@ export class TestApp {
     this.input(Object.keys(values)[0]).form!.requestSubmit();
     await this.settle();
   }
+}
+
+/** The app connects to the server for signals; tests do not have that connection. */
+export function withoutSignals(): void {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'EventSource',
+      class extends EventTarget {
+        close = () => undefined;
+      },
+    );
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+}
+
+/** The whole app, for what is outside the pages. No page is open yet. Needs `withoutSignals`. */
+export async function openWholeApp(user: User) {
+  localStorage.clear();
+  await clearDatabases();
+  TestApp.configure();
+  const fixture = TestBed.createComponent(App);
+  const settle = async () => {
+    for (let i = 0; i < 15; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+  };
+  const http = TestBed.inject(HttpTestingController);
+  void TestBed.inject(SessionService).load();
+  http.expectOne('/api/session').flush({ user });
+  await settle();
+  const go = async (to: string) => {
+    await TestBed.inject(Router).navigateByUrl(to);
+    await settle();
+  };
+  return { page: fixture.nativeElement as HTMLElement, http, go, settle };
 }

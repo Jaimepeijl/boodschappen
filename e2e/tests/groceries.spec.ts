@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { add, chooseStore, createHousehold, createList, createStore, expectGoodPage, invite, join, login, newLink, request, test, unique, waitForServiceWorker } from './helpers';
+import { add, chooseStore, createHousehold, createList, createStore, expectGoodPage, invite, join, login, newLink, openSettings, request, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
 
@@ -52,7 +52,7 @@ test('een product krijgt een categorie en een icoon, en een andere keuze wordt o
 
 test('een keuze zonder verbinding werkt meteen en komt daarna bij je gezin', async ({ page, browser }) => {
   await login(page);
-  await page.getByRole('link', { name: 'Huishouden' }).tap();
+  await openSettings(page, 'Huishouden');
   await page.getByRole('button', { name: 'Uitnodigen' }).tap();
   const anna = await join(browser, await newLink(page), unique('anna'));
   const id = await createList(page, unique('Samen'));
@@ -208,7 +208,7 @@ test('Ooit blijft apart tot je het nodig hebt', async ({ page }) => {
 test('een eigen categorie maken en weer verwijderen', async ({ page }) => {
   await login(page);
   const category = unique('Kleding');
-  await page.getByRole('link', { name: 'Huishouden' }).tap();
+  await openSettings(page, 'Winkelen');
   await page.getByRole('link', { name: 'Categorieën' }).tap();
   await expect(page.getByRole('button', { name: 'Bakkerij wijzigen' })).toBeVisible();
   await expectGoodPage(page);
@@ -256,4 +256,23 @@ test('een keuze is binnen 2 seconden te zien op een andere lijst van je gezin, m
   await page.goto(`/lijsten/${other}`);
   await expect(headingOf(page, product)).toHaveText('Huisdier');
   await expect(headingOf(anna, product)).toHaveText('Huisdier');
+});
+
+test('de app start waar je dat wilt', async ({ page }) => {
+  await login(page);
+  const name = unique('Vast');
+  const id = await createList(page, name);
+  await openSettings(page);
+  await expectGoodPage(page);
+  await page.getByRole('radio', { name: /^Een vaste lijst/ }).tap();
+  await page.getByLabel('Welke lijst').selectOption({ label: name });
+  await expectGoodPage(page);
+  await page.goto('/tochten');
+  await page.getByRole('link', { name: 'WaterPeijl' }).tap();
+  await expect(page).toHaveURL(new RegExp(`/lijsten/${id}$`));
+  await openSettings(page, 'Winkelen');
+  await expectGoodPage(page);
+  // The name closes the settings again.
+  await page.getByRole('link', { name: /, instellingen sluiten$/ }).tap();
+  await expect(page).toHaveURL(new RegExp(`/lijsten/${id}$`));
 });
