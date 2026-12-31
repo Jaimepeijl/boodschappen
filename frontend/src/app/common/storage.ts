@@ -6,6 +6,7 @@ const STORE = 'supermarkt';
 const DISMISSED_TRIP = 'samen-gesloten';
 const SOMEDAY = 'ooit-open';
 const VIEW = 'weergave';
+const COMPACT = 'balken-ingeklapt';
 /** Logging out clears all of these. */
 const PERIOD_KEYS = ['baby-periode'] as const;
 export type PeriodKey = (typeof PERIOD_KEYS)[number];
@@ -51,6 +52,10 @@ export const rememberSomedayOpen = (open: boolean) => write(SOMEDAY, open ? 'ja'
 export const isCardView = () => read(VIEW) === 'kaarten';
 export const rememberCardView = (cards: boolean) => write(VIEW, cards ? 'kaarten' : null);
 
+/** Whether lists hide the bars of the app, to show more products. */
+export const isCompact = () => read(COMPACT) === 'ja';
+export const rememberCompact = (compact: boolean) => write(COMPACT, compact ? 'ja' : null);
+
 /** The period somebody looked at last, for every overview under its own key. */
 export const storedPeriod = (key: PeriodKey) => read(key);
 export const rememberPeriod = (key: PeriodKey, period: string | null) => write(key, period);
@@ -61,7 +66,16 @@ export const rememberInstallOfferClosed = () => write(INSTALL_OFFER, 'ja');
 
 /** After logging out the next user starts without the choices of this one. */
 export function forgetChoices(): void {
-  const keys = [LAST_LIST, LAST_SCREEN, STORE, DISMISSED_TRIP, SOMEDAY, VIEW, ...PERIOD_KEYS];
+  const keys = [
+    LAST_LIST,
+    LAST_SCREEN,
+    STORE,
+    DISMISSED_TRIP,
+    SOMEDAY,
+    VIEW,
+    COMPACT,
+    ...PERIOD_KEYS,
+  ];
   for (const key of keys) write(key, null);
 }
 

@@ -1,7 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
-import { aList, anItem as item, ANNA, GUEST, JAIME, plain, TestApp } from '../testing';
+import {
+  aList,
+  anItem as item,
+  ANNA,
+  clearDatabases,
+  GUEST,
+  JAIME,
+  plain,
+  TestApp,
+} from '../testing';
+import { Bars } from '../common/bars';
 import { Keyboard } from '../common/keyboard';
 import { LocalDb, Stored } from '../common/local-db';
 import { ChangeQueue } from './change-queue';
@@ -272,6 +282,54 @@ describe('Weergave', () => {
     expect(cards(app)).toBe(1);
     expect(app.page.querySelector('li.card button')).toBeNull();
     expect(app.input('name')).toBeNull();
+  });
+});
+
+describe('Menu inklappen', () => {
+  const hidden = () => TestBed.inject(Bars).hidden();
+  const milk = item('a', 'Melk');
+
+  it('verbergt de balken, haalt ze terug en onthoudt dat tot het uitloggen', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    let app = await openList(list([milk]));
+    expect(hidden()).toBe(false);
+    await app.click('Menu inklappen');
+    expect(hidden()).toBe(true);
+    expect(app.page.querySelector('h1 a')).toBeNull();
+    expect(app.input('name')).not.toBeNull();
+    app = await reopenOffline();
+    expect(hidden()).toBe(true);
+    await app.click('Menu weer tonen');
+    expect(hidden()).toBe(false);
+    expect(scroll).toHaveBeenCalledWith(0, 0);
+    expect(app.page.querySelector('h1 a')).not.toBeNull();
+    await app.click('Menu inklappen');
+    void TestBed.inject(SessionService).logout();
+    await app.answer('POST', '/api/logout');
+    expect(localStorage.length).toBe(0);
+    void TestBed.inject(Router).navigateByUrl('/inloggen');
+    await app.settle();
+    for (const request of app.http.match('/api/session')) request.flush({ user: null });
+    await app.settle();
+    expect(url()).toBe('/inloggen');
+    expect(hidden()).toBe(false);
+    scroll.mockRestore();
+  });
+
+  it('werkt ook voor wie alleen kijkt', async () => {
+    const app = await openList(list([milk], { role: 'BEKIJKEN' }), GUEST);
+    await app.click('Menu inklappen');
+    expect(hidden()).toBe(true);
+    expect(app.button('Menu weer tonen')).toBeTruthy();
+  });
+
+  it('houdt de balken als de lijst niet geladen kan worden', async () => {
+    let app = await openList(list([milk]));
+    await app.click('Menu inklappen');
+    app = await TestApp.open('/lijsten/9', JAIME, { keep: true });
+    await app.answer('GET', '/api/lists/9', null, 0);
+    expect(app.page.querySelector('[role=alert]')).not.toBeNull();
+    expect(hidden()).toBe(false);
   });
 });
 

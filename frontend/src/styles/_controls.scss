@@ -266,6 +266,11 @@ hr {
   border-top: 1px solid var(--color-cream);
 }
 
+// What gets the focus does not end up below the bar at the top of a list.
+html:has(app-list.compact) {
+  scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px));
+}
+
 // Only for screen readers.
 .hidden-text {
   position: absolute;

@@ -25,10 +25,29 @@
   gap: 8px;
 }
 
+.fold {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  margin-left: auto;
+  padding: 0;
+}
+
+// The only bar that is left. It reaches the edges of the page and stays in sight.
+:host(.compact) .choice {
+  position: sticky;
+  z-index: 2;
+  top: env(safe-area-inset-top, 0px);
+  margin: 0 calc(-1 * max(16px, env(safe-area-inset-right))) 0
+    calc(-1 * max(16px, env(safe-area-inset-left)));
+  padding: 4px max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
+  background: var(--color-cream);
+}
+
 .views {
   flex: none;
   display: flex;
-  margin-left: auto;
 
   button {
     display: grid;

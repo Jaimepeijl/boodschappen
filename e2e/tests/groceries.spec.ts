@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { add, createList, expectGoodPage, invite, join, login, newLink, test, unique, waitForServiceWorker } from './helpers';
+import { add, chooseStore, createHousehold, createList, createStore, expectGoodPage, invite, join, login, newLink, request, test, unique, waitForServiceWorker } from './helpers';
 
 test.skip(!!process.env.BASE_URL, 'Maakt alleen accounts en lijsten op de lokale testserver');
 
@@ -137,6 +137,47 @@ test('kaarten tonen hetzelfde als de lijst, met het invoerveld onderaan', async 
   await expect(page.locator('li.card')).toHaveCount(products.length - 1);
   await page.getByRole('button', { name: 'Lijst', exact: true }).tap();
   await expect(page.locator('li.card')).toHaveCount(0);
+});
+
+test('het menu inklappen geeft meer ruimte en één knop haalt alles terug', async ({ page }) => {
+  await login(page, createHousehold());
+  await request(page, 'PUT', '/api/baby', { name: 'Emma', enabled: true });
+  const store = await createStore(page, 'Een supermarkt met een lange naam');
+  await createList(page, unique('Winkelen'));
+  for (const product of ['Bananen', 'Melk', 'Brood', 'Kaas', 'Appels', 'Eieren', 'Koffie', 'Rijst', 'Boter', 'Thee', 'Pasta', 'Vis']) await add(page, product);
+  await chooseStore(page, store);
+  const header = page.getByRole('navigation', { name: 'Hoofdmenu' });
+  const parts = page.getByRole('navigation', { name: 'Onderdeel' });
+  await expect(parts).toBeVisible();
+  await expectGoodPage(page);
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.getByRole('button', { name: 'Menu inklappen' }).tap();
+  await expect(header).toBeHidden();
+  await expect(parts).toBeHidden();
+  await expectGoodPage(page);
+
+  // The button is left of the switch, and stays in sight.
+  const back = page.getByRole('button', { name: 'Menu weer tonen' });
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const button = (await back.boundingBox())!;
+  const views = (await page.getByRole('group', { name: 'Weergave' }).boundingBox())!;
+  expect(button.y).toBeCloseTo(4, 0);
+  expect(button.x + button.width).toBeLessThanOrEqual(views.x);
+
+  await page.reload();
+  await expect(back).toBeVisible();
+  await expect(header).toBeHidden();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await back.tap();
+  await expect(header).toBeInViewport();
+  await expect(parts).toBeVisible();
+
+  // Other pages keep their bars.
+  await page.getByRole('button', { name: 'Menu inklappen' }).tap();
+  await page.goto('/huishouden');
+  await expect(header).toBeVisible();
+  await expect(parts).toBeVisible();
 });
 
 test('Ooit blijft apart tot je het nodig hebt', async ({ page }) => {

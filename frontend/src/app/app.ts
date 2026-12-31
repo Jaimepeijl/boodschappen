@@ -4,6 +4,7 @@ import { InstallService } from './account/install';
 import { SessionService } from './account/session.service';
 import { BabyStore } from './baby/baby.store';
 import { PartBar } from './baby/part-bar';
+import { Bars } from './common/bars';
 import { Icon } from './common/icon';
 import { Keyboard } from './common/keyboard';
 import { LiveService } from './common/live.service';
@@ -17,6 +18,7 @@ import { StatusService } from './status/status.service';
 @Component({
   imports: [Icon, PartBar, RouterLink, RouterOutlet],
   host: {
+    '[class.no-bars]': 'bars.hidden()',
     '[class.has-parts]': 'hasParts()',
     '[class.keyboard]': 'keyboard.open()',
     '[style.--keyboard.px]': 'keyboard.height()',
@@ -29,6 +31,7 @@ export class App {
   protected readonly status = inject(StatusService);
   protected readonly session = inject(SessionService);
   protected readonly keyboard = inject(Keyboard);
+  protected readonly bars = inject(Bars);
 
   private readonly unsent = inject(Unsent);
   private readonly baby = inject(BabyStore);
@@ -37,7 +40,11 @@ export class App {
 
   /** Groceries and baby; without one of them there is nothing to switch between. */
   protected readonly hasParts = computed(
-    () => !!this.session.user() && !!this.baby.baby()?.enabled && !this.lists.onlyBaby(),
+    () =>
+      !this.bars.hidden() &&
+      !!this.session.user() &&
+      !!this.baby.baby()?.enabled &&
+      !this.lists.onlyBaby(),
   );
   private readonly db = inject(LocalDb);
 

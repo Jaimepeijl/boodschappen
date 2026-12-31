@@ -16,6 +16,22 @@
   --safe-bottom: 0px;
 }
 
+// Without the header the page itself stays clear of the notch, also while scrolling.
+:host(.no-bars) {
+  main {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  &::before {
+    content: '';
+    position: fixed;
+    z-index: 2;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--color-cream);
+  }
+}
+
 header,
 main {
   padding-left: max(16px, env(safe-area-inset-left));

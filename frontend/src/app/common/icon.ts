@@ -16,6 +16,8 @@ const PATHS = {
   label: 'M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8h.01',
   vink: 'M5 12.5l4.5 4.5L19 7.5',
   omlaag: 'M6 9l6 6 6-6',
+  inklappen: 'M5 4h14M8 13l4-4 4 4M12 9v11',
+  uitklappen: 'M5 4h14M8 16l4 4 4-4M12 20V9',
   // Like the buttons in Safari on an iPhone.
   deelKnop: 'M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3',
   beginscherm:

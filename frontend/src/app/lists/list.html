@@ -1,22 +1,26 @@
 @if (list(); as list) {
-  <app-install-offer />
-  <div class="title">
-    <h1>
-      <a routerLink="/lijsten" [attr.aria-label]="list.name + ', andere lijst kiezen'">
-        <span class="arrow back" aria-hidden="true"></span>{{ list.name }}
-      </a>
-    </h1>
-    @if (list.role === 'EIGENAAR') {
-      <button
-        type="button"
-        class="icon-button"
-        aria-label="Lijst delen en instellen"
-        (click)="sharing.set(true)"
-      >
-        <app-icon name="delen" />
-      </button>
-    }
-  </div>
+  @if (compact()) {
+    <h1 class="hidden-text">{{ list.name }}</h1>
+  } @else {
+    <app-install-offer />
+    <div class="title">
+      <h1>
+        <a routerLink="/lijsten" [attr.aria-label]="list.name + ', andere lijst kiezen'">
+          <span class="arrow back" aria-hidden="true"></span>{{ list.name }}
+        </a>
+      </h1>
+      @if (list.role === 'EIGENAAR') {
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Lijst delen en instellen"
+          (click)="sharing.set(true)"
+        >
+          <app-icon name="delen" />
+        </button>
+      }
+    </div>
+  }
   <div class="choice">
     @if (isGroceries() && catalog.stores().length) {
       <select
@@ -35,6 +39,15 @@
     } @else if (isGroceries()) {
       <a class="store" routerLink="/supermarkten">Supermarkt toevoegen</a>
     }
+    <button
+      type="button"
+      class="fold"
+      [class.primary]="compact()"
+      [attr.aria-label]="compact() ? 'Menu weer tonen' : 'Menu inklappen'"
+      (click)="fold(!compact())"
+    >
+      <app-icon [name]="compact() ? 'uitklappen' : 'inklappen'" />
+    </button>
     <div class="views" role="group" aria-label="Weergave">
       <button
         type="button"
