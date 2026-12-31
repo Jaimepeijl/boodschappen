@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, input, output } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, output } from '@angular/core';
 import { Row } from '../catalog/catalog.store';
 import { Icon } from '../common/icon';
 import { ProductIcon } from '../common/product-icon';
@@ -9,9 +9,10 @@ const HOLD_MS = 500;
 /** A finger never stays perfectly still. */
 const MAX_MOVE_PX = 10;
 
-/** A product on the list: tap to check off, hold or "⋯" for the details. */
+/** A product on the list, as a row or a card: tap to check off, hold or "⋯" for the details. */
 @Component({
   selector: 'li[appItemRow]',
+  host: { '[class.card]': 'card()', '[class.view-only]': '!canEdit()' },
   imports: [Icon, NgTemplateOutlet, ProductIcon],
   template: `
     @let item = row().item;
@@ -19,7 +20,7 @@ const MAX_MOVE_PX = 10;
       <button
         type="button"
         class="item"
-        [attr.aria-label]="item.name + (item.quantity ? ', ' + item.quantity : '') + ' afvinken'"
+        [attr.aria-label]="spoken() + ' afvinken'"
         (click)="store.check(item)"
         (contextmenu)="$event.preventDefault(); details.emit(item.id)"
         (pointerdown)="press($event)"
@@ -28,7 +29,9 @@ const MAX_MOVE_PX = 10;
         (pointercancel)="release()"
         (touchend)="lift($event)"
       >
-        <span class="circle" aria-hidden="true"></span>
+        @if (!card()) {
+          <span class="circle" aria-hidden="true"></span>
+        }
         <ng-container [ngTemplateOutlet]="text" />
       </button>
       <button
@@ -47,19 +50,27 @@ const MAX_MOVE_PX = 10;
         <app-product-icon [name]="icon" />
       }
       <span class="text">
-        <span class="name">{{ item.name }}</span>
-        @if (item.quantity) {
+        <span class="name">{{ item.name }}</span>&ngsp;
+        @if (card() && store.waiting().has(item.id)) {
+          <span class="line">
+            <small>{{ item.quantity }}</small>
+            <ng-container [ngTemplateOutlet]="waiting" />
+          </span>
+        } @else if (item.quantity) {
           <small>{{ item.quantity }}</small>
         }
         @if (item.note) {
-          <small class="note">{{ item.note }}</small>
+          &ngsp;<small class="note">{{ item.note }}</small>
         }
       </span>
-      @if (store.waiting().has(item.id)) {
-        <span class="waiting"
-          ><app-icon name="klok" /><span class="hidden-text">nog niet verstuurd</span></span
-        >
+      @if (!card() && store.waiting().has(item.id)) {
+        <ng-container [ngTemplateOutlet]="waiting" />
       }
+    </ng-template>
+    <ng-template #waiting>
+      <span class="waiting"
+        ><app-icon name="klok" /><span class="hidden-text">nog niet verstuurd</span></span
+      >
     </ng-template>
   `,
   styleUrl: './item-row.scss',
@@ -67,8 +78,14 @@ const MAX_MOVE_PX = 10;
 export class ItemRow {
   readonly row = input.required<Row>();
   readonly canEdit = input.required<boolean>();
+  readonly card = input(false);
   readonly details = output<string>();
   protected readonly store = inject(ListStore);
+  /** Everything that is visible, also for screen readers. */
+  protected readonly spoken = computed(() => {
+    const { name, quantity, note } = this.row().item;
+    return [name, quantity, note].filter(Boolean).join(', ');
+  });
   private timer?: ReturnType<typeof setTimeout>;
   private start = { x: 0, y: 0 };
   private held = false;

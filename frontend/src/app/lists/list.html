@@ -17,24 +17,44 @@
       </button>
     }
   </div>
-  @if (isGroceries() && catalog.stores().length) {
-    <select
-      #store
-      class="store"
-      aria-label="Supermarkt"
-      (change)="choice.choose(store.value || null)"
-    >
-      <option value="" [selected]="!currentStore()">Andere supermarkt</option>
-      @for (one of catalog.stores(); track one.id) {
-        <option [value]="one.id" [selected]="one.id === currentStore()?.id">{{ one.name }}</option>
-      }
-    </select>
-  } @else if (isGroceries()) {
-    <a class="store" routerLink="/supermarkten">Supermarkt toevoegen</a>
-  }
-  @if (canEdit()) {
-    <app-add-field class="add" [list]="list" />
-  } @else {
+  <div class="choice">
+    @if (isGroceries() && catalog.stores().length) {
+      <select
+        #store
+        class="store"
+        aria-label="Supermarkt"
+        (change)="choice.choose(store.value || null)"
+      >
+        <option value="" [selected]="!currentStore()">Andere supermarkt</option>
+        @for (one of catalog.stores(); track one.id) {
+          <option [value]="one.id" [selected]="one.id === currentStore()?.id">
+            {{ one.name }}
+          </option>
+        }
+      </select>
+    } @else if (isGroceries()) {
+      <a class="store" routerLink="/supermarkten">Supermarkt toevoegen</a>
+    }
+    <div class="views" role="group" aria-label="Weergave">
+      <button
+        type="button"
+        aria-label="Lijst"
+        [attr.aria-pressed]="!cards()"
+        (click)="showCards(false)"
+      >
+        <app-icon name="lijst" />
+      </button>
+      <button
+        type="button"
+        aria-label="Kaarten"
+        [attr.aria-pressed]="cards()"
+        (click)="showCards(true)"
+      >
+        <app-icon name="kaarten" />
+      </button>
+    </div>
+  </div>
+  @if (!canEdit()) {
     <p class="muted">Alleen bekijken</p>
   }
   <div data-testid="open">
@@ -118,6 +138,9 @@
       </ul>
     </details>
   }
+  @if (canEdit()) {
+    <app-add-field [list]="list" [docked]="true" />
+  }
   @if (details(); as item) {
     <app-item-details [item]="item" [list]="list" (closed)="detailsId.set(null)" />
   }
@@ -143,9 +166,15 @@
         {{ category.name }}
       </h2>
     }
-    <ul class="rows">
+    <ul [class]="cards() ? 'cards' : 'rows'">
       @for (row of group.rows; track row.item.id) {
-        <li appItemRow [row]="row" [canEdit]="canEdit()" (details)="detailsId.set($event)"></li>
+        <li
+          appItemRow
+          [row]="row"
+          [canEdit]="canEdit()"
+          [card]="cards()"
+          (details)="detailsId.set($event)"
+        ></li>
       }
     </ul>
   }

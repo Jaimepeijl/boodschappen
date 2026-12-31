@@ -22,32 +22,34 @@ import { lastList } from '../common/storage';
       z-index: 2;
       inset: auto 0 0;
       height: var(--bars);
-      padding: 4px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
       border-top: 1px solid var(--color-sage);
       background: var(--color-cream);
     }
     nav {
       display: flex;
-      gap: 8px;
-      max-width: 640px;
-      margin: 0 auto;
+      height: 100%;
     }
+    /* Two halves, up to the edges of the screen. */
     a {
       flex: 1 1 0;
       min-width: max-content;
       display: grid;
       place-items: center;
-      height: max(48px, 2.5rem);
-      border: 2px solid transparent;
-      border-radius: 12px;
+      padding-bottom: env(safe-area-inset-bottom);
       /* Both names keep fitting next to each other with very large text. */
       font-size: min(1rem, 8vw);
       text-decoration: none;
     }
+    a:focus-visible {
+      outline-offset: -5px;
+    }
     [aria-current] {
-      border-color: var(--color-moss);
-      background: var(--color-sage-soft);
+      background: var(--color-moss);
+      color: var(--color-page);
       font-weight: 700;
+    }
+    [aria-current]:focus-visible {
+      outline-color: var(--color-cream);
     }
   `,
 })

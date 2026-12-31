@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { SessionService } from '../account/session.service';
-import { aList, anItem as item, ANNA, GUEST, JAIME, TestApp } from '../testing';
+import { aList, anItem as item, ANNA, GUEST, JAIME, plain, TestApp } from '../testing';
+import { Keyboard } from '../common/keyboard';
 import { LocalDb, Stored } from '../common/local-db';
 import { ChangeQueue } from './change-queue';
 import { Item, ShoppingList } from './list.models';
@@ -223,6 +224,95 @@ describe('Lijst met categorieën', () => {
     await app.click('Details van Trui');
     await app.click('Categorie Geen');
     expect(app.findButton('Nieuwe categorie')).toBeUndefined();
+  });
+});
+
+describe('Weergave', () => {
+  const milk = item('a', 'Melk', { quantity: '2 pakken', note: 'Halfvolle' });
+  const cards = (app: TestApp) => app.page.querySelectorAll('li.card').length;
+  const pressed = (app: TestApp) => app.button('Kaarten').getAttribute('aria-pressed');
+
+  it('begint als lijst, wisselt met één tik en onthoudt dat tot het uitloggen', async () => {
+    let app = await openList(list([milk, item('w', 'Wijn', { section: 'OOIT' })]));
+    expect(cards(app)).toBe(0);
+    expect(pressed(app)).toBe('false');
+    await app.click('Kaarten');
+    expect(cards(app)).toBe(2);
+    expect(pressed(app)).toBe('true');
+    app = await reopenOffline();
+    expect(cards(app)).toBe(2);
+    void TestBed.inject(SessionService).logout();
+    await app.answer('POST', '/api/logout');
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('toont op een kaart alles, en vinkt af of opent de details', async () => {
+    const app = await openList(list([milk]));
+    await app.click('Kaarten');
+    const text = plain(app.page.querySelector('li.card')!);
+    for (const part of ['Melk', '2 pakken', 'Halfvolle']) expect(text).toContain(part);
+    await app.click('Details van Melk');
+    expect(app.page.querySelector('dialog')).not.toBeNull();
+    await app.click('Melk, 2 pakken, Halfvolle afvinken');
+    expect(open(app)).toEqual([]);
+    expect(app.text).toContain('Melk gekocht');
+  });
+
+  it('markeert een kaart met een wijziging die wacht', async () => {
+    const app = await openList(list([]));
+    await app.click('Kaarten');
+    await app.submit({ name: 'Brood' });
+    await app.answer('POST', OPERATIONS, null, 0);
+    expect(app.page.querySelectorAll('li.card .waiting').length).toBe(1);
+  });
+
+  it('laat een kijker wisselen, maar niets afvinken', async () => {
+    const app = await openList(list([milk], { role: 'BEKIJKEN' }), GUEST);
+    await app.click('Kaarten');
+    expect(cards(app)).toBe(1);
+    expect(app.page.querySelector('li.card button')).toBeNull();
+    expect(app.input('name')).toBeNull();
+  });
+});
+
+describe('Invoer onderaan', () => {
+  it('toont Toevoegen pas als er iets staat', async () => {
+    const app = await openList(list([]));
+    const add = () => app.input('name').form!.querySelector<HTMLElement>(':scope > button');
+    expect(add()).toBeNull();
+    await type(app, 'name', 'Melk');
+    add()!.click();
+    await app.settle();
+    expect(open(app)).toEqual(['Melk']);
+    expect(add()).toBeNull();
+  });
+
+  it('volgt het toetsenbord alleen tijdens het typen', async () => {
+    const viewport = Object.assign(new EventTarget(), {
+      height: window.innerHeight,
+      offsetTop: 0,
+      scale: 1,
+    });
+    vi.stubGlobal('visualViewport', viewport);
+    try {
+      const app = await openList(list([item('a', 'Melk')]));
+      const keyboard = TestBed.inject(Keyboard);
+      const resize = (covered: number) => {
+        viewport.height = window.innerHeight - covered;
+        viewport.dispatchEvent(new Event('resize'));
+      };
+      resize(300);
+      expect(keyboard.height()).toBe(0);
+      app.input('name').focus();
+      expect(keyboard.height()).toBe(300);
+      resize(60);
+      expect(keyboard.open()).toBe(false);
+      resize(300);
+      app.input('name').blur();
+      expect([keyboard.open(), keyboard.height()]).toEqual([false, 0]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

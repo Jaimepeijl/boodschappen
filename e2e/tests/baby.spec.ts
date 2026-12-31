@@ -198,6 +198,10 @@ test("niets ligt over elkaar en alles is groot genoeg", async ({ page }) => {
   const wake = await box(button(page, "Slaapt"));
   const baby = await box(half(page, "Baby"));
   expect(baby.height).toBeGreaterThanOrEqual(48);
+  const groceries = await box(half(page, "Boodschappen"));
+  expect(groceries.x).toBe(0);
+  expect(groceries.width).toBeCloseTo(page.viewportSize()!.width / 2, 0);
+  expect(baby.width).toBeCloseTo(groceries.width, 0);
   expect(baby.y + baby.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 
   // Side by side, and equally wide.

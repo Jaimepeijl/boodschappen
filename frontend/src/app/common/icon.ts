@@ -3,6 +3,8 @@ import { Component, computed, input } from '@angular/core';
 // Drawn for WaterPeijl, on a 24 × 24 grid.
 const PATHS = {
   lijst: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  kaarten:
+    'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1',
   huis: 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6',
   baby: 'M12 21a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17M9 11.5h.01M15 11.5h.01M9.5 15.5a3.5 3.5 0 0 0 5 0M12 4c-1.5-1-.5-2.5 1-2',
   delen:

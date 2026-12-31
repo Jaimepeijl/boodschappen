@@ -1,14 +1,33 @@
-import { Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { CatalogStore } from '../catalog/catalog.store';
 import { parse } from '../catalog/match';
+import { Keyboard } from '../common/keyboard';
 import { Item, Section, ShoppingList } from './list.models';
 import { ListStore } from './list.store';
 
-/** Adds products, with suggestions directly below the field. */
+/**
+ * Adds products, with suggestions directly below the field. With `docked` the field is fixed at the
+ * bottom of the screen, near the thumb, and the suggestions open upwards: the best one is lowest.
+ */
 @Component({
   selector: 'app-add-field',
+  host: { '[class.docked]': 'docked()' },
   template: `
-    <form (submit)="add($event)" (keydown.escape)="typed.set('')" (focusout)="leave($event)">
+    <form
+      (submit)="add($event)"
+      (keydown.escape)="typed.set('')"
+      (focusin)="enter()"
+      (focusout)="leave($event)"
+    >
       <input
         #field
         [attr.name]="section() === 'NU' ? 'name' : 'someday'"
@@ -18,10 +37,15 @@ import { ListStore } from './list.store';
         autocapitalize="sentences"
         enterkeyhint="done"
         maxlength="100"
-        (input)="typed.set(field.value); known.set(undefined)"
+        (input)="typed.set(field.value); filled.set(!!field.value.trim()); known.set(undefined)"
         (focus)="typed.set(field.value)"
       />
-      <button [class.primary]="section() === 'NU'">Toevoegen</button>
+      @if (!docked() || filled()) {
+        <!-- Keeps the keyboard open while tapping, or the button would move away. -->
+        <button [class.primary]="section() === 'NU'" (mousedown)="$event.preventDefault()">
+          Toevoegen
+        </button>
+      }
       @if (suggestions().length) {
         <!-- Keeps the keyboard open while tapping. -->
         <ul class="suggestions" (mousedown)="$event.preventDefault()">
@@ -58,6 +82,10 @@ import { ListStore } from './list.store';
       font-size: 1.125rem;
       font-weight: 500;
     }
+    /* Takes no room, so the field reaches the edge. */
+    [role='status'] {
+      margin-left: -8px;
+    }
     .suggestions,
     p {
       position: absolute;
@@ -73,6 +101,38 @@ import { ListStore } from './list.store';
     p {
       padding: 12px 16px;
       overflow-wrap: anywhere;
+    }
+    :host(.docked) {
+      position: fixed;
+      z-index: 2;
+      inset: auto 0 var(--bars);
+      padding: 0 max(16px, env(safe-area-inset-right)) var(--safe-bottom)
+        max(16px, env(safe-area-inset-left));
+      border-top: 1px solid var(--color-cream);
+      background: var(--color-page);
+
+      form {
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      .suggestions,
+      p {
+        inset: auto 0 100%;
+      }
+      .suggestions {
+        display: flex;
+        flex-direction: column-reverse;
+        /* On a small phone there is little room above the keyboard. */
+        max-height: calc(100dvh - var(--bars) - 80px);
+        overflow-y: auto;
+      }
+      li {
+        flex: none;
+      }
+      li + li {
+        border-top: 0;
+        border-bottom: 1px solid var(--color-cream);
+      }
     }
     li + li {
       border-top: 1px solid var(--color-cream);
@@ -91,11 +151,15 @@ import { ListStore } from './list.store';
 export class AddField {
   readonly list = input.required<ShoppingList>();
   readonly section = input<Section>('NU');
+  readonly docked = input(false);
+  private readonly keyboard = inject(Keyboard);
   private readonly store = inject(ListStore);
   private readonly catalog = inject(CatalogStore);
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
 
   protected readonly typed = signal('');
+  /** Also when the suggestions are gone, because somebody tapped next to the field. */
+  protected readonly filled = signal(false);
   /** What was just added, but was there already. Otherwise nothing seems to happen. */
   protected readonly known = signal<Item | undefined>(undefined);
   protected readonly question = computed(() =>
@@ -109,6 +173,16 @@ export class AddField {
     if (!count) return '';
     return count === 1 ? '1 suggestie' : `${count} suggesties`;
   });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (this.docked()) this.keyboard.release();
+    });
+  }
+
+  protected enter(): void {
+    if (this.docked()) this.keyboard.follow();
+  }
 
   protected add(event: Event): void {
     event.preventDefault();
@@ -127,12 +201,14 @@ export class AddField {
   protected leave({ relatedTarget, currentTarget }: FocusEvent): void {
     const inside = (currentTarget as HTMLElement).contains(relatedTarget as Node | null);
     if (inside) return;
+    if (this.docked()) this.keyboard.release();
     this.typed.set('');
     this.known.set(undefined);
   }
 
   private clear(): void {
     this.typed.set('');
+    this.filled.set(false);
     this.field().nativeElement.value = '';
     this.field().nativeElement.focus();
   }

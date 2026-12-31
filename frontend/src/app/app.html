@@ -21,6 +21,6 @@
   </div>
   <router-outlet />
 </main>
-@if (hasParts()) {
+@if (hasParts() && !keyboard.open()) {
   <app-part-bar />
 }

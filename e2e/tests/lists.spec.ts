@@ -47,13 +47,13 @@ test('details worden bewaard zonder opslaan', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeHidden();
   await saved;
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Melk, 2 pakken afvinken' })).toContainText('Halfvol');
+  await expect(page.getByRole('button', { name: 'Melk, 2 pakken, Halfvol afvinken' })).toContainText('Halfvol');
 
   await page.getByRole('button', { name: 'Details van Melk' }).tap();
   await page.getByRole('button', { name: 'Verwijderen' }).tap();
   await expect(page.getByText('Je lijst is leeg.')).toBeVisible();
   await page.getByRole('button', { name: 'Ongedaan maken' }).tap();
-  await expect(page.getByRole('button', { name: 'Melk, 2 pakken afvinken' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Melk, 2 pakken, Halfvol afvinken' })).toBeVisible();
 });
 
 test('een kijker ziet één lijst en kan niets wijzigen', async ({ page, browser }) => {

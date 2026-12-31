@@ -65,7 +65,7 @@ export class ToastService {
   styles: `
     .toast {
       position: fixed;
-      inset: auto 16px max(16px + var(--bars, 0px), env(safe-area-inset-bottom));
+      inset: auto 16px max(16px + var(--bars, 0px) + var(--dock, 0px), env(safe-area-inset-bottom));
       display: flex;
       align-items: center;
       justify-content: space-between;

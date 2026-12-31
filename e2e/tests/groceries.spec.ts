@@ -94,6 +94,51 @@ test('een suggestie toevoegen kost één tik, met de hoeveelheid erbij', async (
   await expect(page.locator('.suggestions')).toBeHidden();
 });
 
+test('kaarten tonen hetzelfde als de lijst, met het invoerveld onderaan', async ({ page }) => {
+  await login(page);
+  await createList(page, unique('Kaarten'));
+  const products = ['Bananen', 'Volkorenbrood', 'Melk', 'Eieren', 'Spaghetti', 'Wc-papier', 'Kaas', 'Koffie'];
+  for (const product of products) await add(page, product);
+  await page.getByRole('button', { name: 'Details van Melk' }).tap();
+  await page.getByLabel('Notitie').fill('Liefst halfvolle, van het huismerk');
+  await page.getByLabel('Notitie').blur();
+  await page.getByRole('button', { name: 'Sluiten' }).tap();
+  await page.getByRole('button', { name: 'Kaarten', exact: true }).tap();
+  await expect(page.locator('li.card')).toHaveCount(products.length);
+  await expect(page.locator('li.card').filter({ hasText: 'Melk' })).toContainText('Liefst halfvolle');
+  await expectGoodPage(page);
+
+  const right = (box: { x: number; width: number }) => box.x + box.width;
+  const views = (await page.getByRole('group', { name: 'Weergave' }).boundingBox())!;
+  expect(right((await page.getByLabel('Wat heb je nodig?').boundingBox())!)).toBeCloseTo(right(views), 0);
+
+  // The last product can be scrolled clear of the field, which stays where it is.
+  const field = page.getByLabel('Wat heb je nodig?');
+  const before = (await field.boundingBox())!;
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const last = (await page.locator('li.card').last().boundingBox())!;
+  const after = (await field.boundingBox())!;
+  expect(after.y).toBeCloseTo(before.y, 0);
+  expect(last.y + last.height).toBeLessThanOrEqual(after.y);
+  expect(after.y + after.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+
+  // The best suggestion is the closest to the field.
+  await field.fill('karnem');
+  const best = (await page.locator('.suggestions li').first().boundingBox())!;
+  expect(best.y + best.height).toBeLessThanOrEqual(after.y);
+  await expectGoodPage(page);
+  await field.fill('');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Bananen afvinken' }).tap();
+  await expect(page.getByText('Bananen gekocht')).toBeVisible();
+  const toast = (await page.locator('.toast').boundingBox())!;
+  expect(toast.y + toast.height).toBeLessThanOrEqual((await field.boundingBox())!.y);
+  await expect(page.locator('li.card')).toHaveCount(products.length - 1);
+  await page.getByRole('button', { name: 'Lijst', exact: true }).tap();
+  await expect(page.locator('li.card')).toHaveCount(0);
+});
+
 test('Ooit blijft apart tot je het nodig hebt', async ({ page }) => {
   await login(page);
   await createList(page, unique('Ooit'));

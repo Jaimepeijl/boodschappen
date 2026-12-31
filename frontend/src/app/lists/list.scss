@@ -13,18 +13,61 @@
 .store {
   display: flex;
   align-items: center;
-  width: fit-content;
-  max-width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
   min-height: 48px;
   text-overflow: ellipsis;
 }
 
-.add {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  display: block;
-  background: var(--color-page);
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.views {
+  flex: none;
+  display: flex;
+  margin-left: auto;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    padding: 0;
+
+    &:first-child {
+      border-radius: 12px 0 0 12px;
+    }
+
+    &:last-child {
+      margin-left: -1px;
+      border-radius: 0 12px 12px 0;
+    }
+  }
+
+  [aria-pressed='true'] {
+    z-index: 1;
+    outline: 1px solid var(--color-moss);
+    outline-offset: -2px;
+    border-color: var(--color-moss);
+    background: var(--color-sage-soft);
+
+    &:focus-visible {
+      outline-width: 3px;
+      outline-offset: 2px;
+    }
+  }
+}
+
+// As many as fit: three on most phones, two on the smallest.
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(104px, 6.5rem)), 1fr));
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
 }
 
 .category {
@@ -154,5 +197,11 @@
 // Room for the message at the bottom.
 :host {
   display: block;
-  padding-bottom: 72px;
+  padding-bottom: calc(72px + var(--dock));
+  --dock: 0px;
+}
+
+// The height of the field that is fixed at the bottom.
+:host(.has-dock) {
+  --dock: calc(max(48px, 1.7rem + 18px) + 17px + var(--safe-bottom));
 }

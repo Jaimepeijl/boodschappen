@@ -6,7 +6,13 @@ import { CatalogStore, Group } from '../catalog/catalog.store';
 import { Icon } from '../common/icon';
 import { ProductIcon } from '../common/product-icon';
 import { Sheet } from '../common/sheet';
-import { isSomedayOpen, rememberBabyOpen, rememberSomedayOpen } from '../common/storage';
+import {
+  isCardView,
+  isSomedayOpen,
+  rememberBabyOpen,
+  rememberCardView,
+  rememberSomedayOpen,
+} from '../common/storage';
 import { Toast } from '../common/toast';
 import { AddField } from './add-field';
 import { ItemDetails } from './item-details';
@@ -19,6 +25,7 @@ import { SharePanel } from './share-panel';
 
 @Component({
   selector: 'app-list',
+  host: { '[class.has-dock]': 'list() && canEdit()' },
   imports: [
     AddField,
     Icon,
@@ -60,6 +67,7 @@ export class ListPage {
     const list = this.list();
     return list ? this.catalog.favourites(list) : [];
   });
+  protected readonly cards = signal(isCardView());
   protected readonly somedayOpen = signal(isSomedayOpen());
   protected readonly somedayCount = computed(() =>
     this.store.someday().reduce((count, group) => count + group.rows.length, 0),
@@ -77,6 +85,11 @@ export class ListPage {
       rememberBabyOpen(false);
       untracked(() => void this.store.show(id));
     });
+  }
+
+  protected showCards(cards: boolean): void {
+    this.cards.set(cards);
+    rememberCardView(cards);
   }
 
   protected openSomeday(open: boolean): void {
